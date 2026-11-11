@@ -3,6 +3,10 @@
 # valeffeine
 
 **Plugins for [Valenced](https://valenced.app), the Discord mobile client mod.**
+> ## Archival Notice:
+> Discord is rewriting client in Rust. So Rip.
+>  
+
 Bring back the old chat bar and the old bottom tabs.
 
 <p>
