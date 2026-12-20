@@ -244,20 +244,75 @@ function pillStyle(bg: unknown): Style {
 	}
 }
 
-function styleButtonShell(
-	node: ReactElement<Props>,
+// Walk through plain View wrappers (such as Discord's padding wrapper or a
+// plugin's row wrapper like Chatbox Avatar's afterJSX row) and apply the
+// circle/squircle shell ONLY to the target button (ChatInputActions or
+// ChatInputSendButton), keeping any injected siblings (e.g. an avatar) outside
+// the shell as clean peers in the row.
+function wrapTargetInSlot(
+	node: ReactNode,
+	isTarget: (el: ReactElement<Props>) => boolean,
 	shell: Style,
-): ReactElement {
-	if (node.type === View) {
-		return cloneElement(node, {
-			style: [node.props.style, shell],
+): ReactNode {
+	if (Array.isArray(node)) {
+		let changed = false
+		const out = node.map(child => {
+			const next = wrapTargetInSlot(child, isTarget, shell)
+			if (next !== child) changed = true
+			return next
 		})
+		return changed ? out : node
 	}
-	return createElement(View, { style: shell as never }, node)
+	if (!isValidElement(node)) return node
+
+	const el = node as ReactElement<Props>
+
+	if (isTarget(el)) {
+		return createElement(
+			View,
+			{ key: el.key ?? undefined, style: shell as never },
+			el,
+		)
+	}
+
+	if (el.type === View) {
+		const children = el.props.children
+		if (isValidElement(children) && isTarget(children as ReactElement<Props>)) {
+			return cloneElement(el, {
+				style: [el.props.style, shell],
+			})
+		}
+
+		const nextChildren = wrapTargetInSlot(children, isTarget, shell)
+		if (nextChildren === children) return el
+
+		const isMultiChild =
+			Array.isArray(children) && children.filter(isValidElement).length > 1
+		const wrapperPatch: Style = {
+			padding: 0,
+			paddingTop: 0,
+			paddingBottom: 0,
+			paddingLeft: 0,
+			paddingRight: 0,
+			overflow: 'visible',
+			...(isMultiChild ? { gap: 4 } : null),
+		}
+		return cloneElement(
+			el,
+			{ style: [el.props.style, wrapperPatch] },
+			...(Array.isArray(nextChildren) ? nextChildren : [nextChildren]),
+		)
+	}
+
+	return el
 }
 
-function styleCircleNode(node: ReactElement<Props>, bg: unknown): ReactElement {
-	return styleButtonShell(node, circleStyle(bg))
+function styleActionsSlot(node: ReactNode, bg: unknown): ReactNode {
+	return wrapTargetInSlot(node, isActionsElement, circleStyle(bg))
+}
+
+function styleSendSlot(node: ReactNode, bg: unknown): ReactNode {
+	return wrapTargetInSlot(node, isSendButtonElement, circleStyle(bg))
 }
 
 function defaultExpressiveSize(verticalPadding: number): number {
@@ -342,8 +397,9 @@ function ExpressiveMiddleGroundRow({
 	)
 
 	const nextComposer = cloneElement(composer, { node: nextNode })
-	const addButton = styleButtonShell(
-		actionsKid as ReactElement<Props>,
+	const addButton = wrapTargetInSlot(
+		actionsKid,
+		isActionsElement,
 		buttonShellStyle(baseSize, EXPRESSIVE_SQUIRCLE_RADIUS, bg),
 	)
 
@@ -425,11 +481,11 @@ function restyleMainRow(children: ReactNode[], bg: unknown): ReactNode[] {
 		if (kid == null || typeof kid === 'boolean') return
 
 		if (actionsIndices.has(index) && isValidElement(kid)) {
-			beforePill.push(styleCircleNode(kid as ReactElement<Props>, bg))
+			beforePill.push(styleActionsSlot(kid, bg))
 			return
 		}
 		if (sendIndices.has(index) && isValidElement(kid)) {
-			afterPill.push(styleCircleNode(kid as ReactElement<Props>, bg))
+			afterPill.push(styleSendSlot(kid, bg))
 			return
 		}
 		if (trailingIndices.has(index)) {
@@ -586,7 +642,7 @@ function walkTree(
 				const nextKids = children.map((kid, i) => {
 					if (i === textChildIdx) return styledTextChild
 					if (i === sendSiblingIdx && isValidElement(kid)) {
-						return styleCircleNode(kid as ReactElement<Props>, sendBg)
+						return styleSendSlot(kid, sendBg)
 					}
 					return kid
 				})

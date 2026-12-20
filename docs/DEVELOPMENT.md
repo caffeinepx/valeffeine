@@ -28,12 +28,17 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.2.0)
+## Task 1. Chatbar Restore (v2.3.0)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
-**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive compatibility.
+**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility.
+
+### 2.3.0, 2026-12-20, preserve siblings injected around `+` and Send buttons
+
+- Fixed slot wrapping (`classic.ts`, `wrapTargetInSlot`): plugins such as Chatbox Avatar (`MarkLong0467/EskimoPlugins`) use `afterJSX` on `ChatInputActions` (`before_actions` / `after_actions`) or `ChatInputSendButton` (`near_send`) to wrap the target button alongside a sibling `<AvatarAction />` inside a `<View style={{ flexDirection: 'row', alignItems: 'center' }}>`. Previously our `40dp` circle/squircle shell was applied to the outer wrapper `View`, cramming both elements into one clipped `40dp` circle.
+- `wrapTargetInSlot` now walks through plain `View` wrappers (keeping multi-child row wrappers transparent and unclipped with `gap: 4`) and applies the `40dp` circle (or M3 Expressive squircle) shell strictly to `ChatInputActions` / `ChatInputSendButton` itself, so injected siblings render cleanly beside the button in all positions and vanish with zero phantom gap if hidden (e.g. `showInDms: false`).
 
 ### 2.2.0, 2026-12-20, classic layout always on + Material You Expressive compatibility
 
