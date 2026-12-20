@@ -29,7 +29,7 @@ Bring back the old chat bar and the old bottom tabs.
 | Plugin | Version | What it does |
 | --- | --- | --- |
 | **Chatbar Restore** <br><sub>`dev.caffeinepx.chatbar-restore`</sub> | 2.3.1 | Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility. |
-| **NoYouBar** <br><sub>`dev.caffeinepx.no-you-bar`</sub> | 1.4.1 | Removes the You bar and restores the classic 329.13 bottom tabs, animated icons, You tab avatar status/decoration, and top-right You header. |
+| **NoYouBar** <br><sub>`dev.caffeinepx.no-you-bar`</sub> | 1.4.2 | Removes the You bar and restores the classic 329.13 bottom tabs, animated icons, You tab avatar status/decoration, and top-right You header. |
 
 Confirmed on a Pixel 9 with Valenced 352.6. Turning the plugin off puts Discord's current UI back.
 

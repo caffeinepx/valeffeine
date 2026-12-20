@@ -286,11 +286,11 @@ export function withTabBar(
 
 // The tab screens are declared as <Screen name="notifications" | "you" |
 // "settings"> in Discord's navigators. Every navigator's Screen is the same
-// component from @react-navigation/core, so one hook on it swaps their
-// slide-in / slide-up for a plain fade before any transition starts. Settings
-// loads through getComponent, so setting the option from inside the screen
-// (below) is too late for it. The fade also covers the You screen laying out
-// its banner on the first frames.
+// component from @react-navigation/core, so one hook on it sets their
+// transition before any navigation starts. Tab switches use a plain fade;
+// when the Settings bottom tab is hidden (so Settings is pushed from the You
+// header or a second tap on You), Settings uses 329.13's right-to-left card
+// push (`slide_from_right`) instead.
 const TAB_SCREENS = new Set(['notifications', 'you', 'settings'])
 
 export function fadeTabScreens(logger: Logger): (() => unknown)[] {
@@ -306,15 +306,27 @@ export function fadeTabScreens(logger: Logger): (() => unknown)[] {
 	return [
 		beforeJSX(Screen as ComponentType<Props>, args => {
 			const props = args[1] as Props
-			if (!TAB_SCREENS.has(props?.name as string)) return args
+			const screenName = props?.name as string
+			if (!TAB_SCREENS.has(screenName)) return args
 			const options = props.options
-			const fade = (input: unknown) => ({
-				...(typeof options === 'function'
-					? options(input)
-					: (options as object)),
-				animation: 'fade',
-			})
-			return [args[0], { ...props, options: fade }, args[2]] as never
+			const resolveOptions = (input: unknown) => {
+				const base =
+					typeof options === 'function'
+						? (options(input) as Props)
+						: ((options as Props) ?? {})
+				if (screenName === 'settings' && !tabEnabled('settings')) {
+					return {
+						...base,
+						presentation: 'card',
+						animation: 'slide_from_right',
+					}
+				}
+				return {
+					...base,
+					animation: 'fade',
+				}
+			}
+			return [args[0], { ...props, options: resolveOptions }, args[2]] as never
 		}),
 	]
 }
@@ -332,20 +344,29 @@ function ScreenWithTabs({
 	const navigation = ReactNavigationNative.useNavigation() as {
 		setOptions?: (options: Props) => void
 	}
-	// Tabs fade instead of sliding. Set before the first paint; the Screen
-	// hook above already covers the first open of each route.
-	useLayoutEffect(() => {
-		navigation?.setOptions?.({ animation: 'fade' })
-	}, [navigation])
 	const settings = useSettings()
+	const isPushedSettings = active === 'settings' && !settings.tabs.settings
+	// Tabs fade instead of sliding; when Settings is not a tab (pushed from You),
+	// match 329.13's right-to-left horizontal push/pop transition.
+	useLayoutEffect(() => {
+		navigation?.setOptions?.(
+			isPushedSettings
+				? { presentation: 'card', animation: 'slide_from_right' }
+				: { animation: 'fade' },
+		)
+	}, [navigation, isPushedSettings])
 
 	// createElement, not JSX: the screen type must not go back through the
 	// patched JSX runtime.
 	const content = createElement(screen, props)
 
-	// Full-screen Settings: no bar and no reserved space; Discord's close
-	// button (kept by editSettingsNavigator) leads back out.
-	if (active === 'settings' && settings.fullScreenSettings) return content
+	// Full-screen Settings (or pushed Settings when the Settings tab is off):
+	// no bar and no reserved space; Discord's close/back button leads back out.
+	if (
+		active === 'settings' &&
+		(settings.fullScreenSettings || isPushedSettings)
+	)
+		return content
 
 	const reserved = BAR_HEIGHT + (insets?.bottom ?? 0)
 	return (

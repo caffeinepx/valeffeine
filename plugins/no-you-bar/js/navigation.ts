@@ -1,4 +1,4 @@
-import { found, triggerTabAnimation } from './state'
+import { found, tabEnabled, triggerTabAnimation } from './state'
 import type { NavState, RootRef, Tab } from './state'
 
 // Back from any tab lands on Home, as it did with the old tabs, so a switch
@@ -91,13 +91,15 @@ export function switchTab(target: Tab) {
 
 	const active = currentTab(ref)
 	// Classic 329.13 behavior: tapping You while already on You opens Settings.
+	// When the Settings tab is off, keep You in the root stack so Settings pushes
+	// in from the right and Back slides cleanly back to You.
 	if (active === 'profile' && target === 'profile') {
 		if (cleanupTimer) {
 			clearTimeout(cleanupTimer)
 			cleanupTimer = undefined
 		}
 		ref.navigate('settings')
-		scheduleCleanup('settings')
+		if (tabEnabled('settings')) scheduleCleanup('settings')
 		return
 	}
 
