@@ -2,7 +2,7 @@ import { Design } from '@valenced/discord/design'
 import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { tokenColors } from './bar'
+import { tokenColors, useFluxStoreValue } from './bar'
 import { clipViewModule } from './icons'
 import { useFoundModules, useSettings } from './state'
 import type { ComponentType, ReactNode } from 'react'
@@ -34,6 +34,7 @@ const YOU_DECORATIONS_PATH =
 	'modules/main_tabs_v2/native/tabs/you/YouBannerDecorations.tsx'
 const YOU_TRACKING_PATH =
 	'modules/main_tabs_v2/native/tabs/you/tracking/Tracking.tsx'
+const PREMIUM_UTILS_PATH = 'utils/PremiumUtils.tsx'
 
 type HeaderIcon = ComponentType<{ size?: string; color?: unknown }>
 
@@ -97,6 +98,40 @@ function lookupSettingsBadgeHook(): () => boolean {
 }
 
 const NO_SETTINGS_BADGE = () => false
+
+type PremiumUtilsMod = {
+	useHasPremiumSubscriptionToDisplay?: () => boolean
+}
+
+function lookupHasPremiumHook(): (() => boolean) | undefined {
+	const [exports] = lookupModuleWithImportedPath(
+		PREMIUM_UTILS_PATH,
+	) as unknown[]
+	const mod = exports as PremiumUtilsMod | undefined
+	return typeof mod?.useHasPremiumSubscriptionToDisplay === 'function'
+		? mod.useHasPremiumSubscriptionToDisplay
+		: undefined
+}
+
+type PremiumUserStore = {
+	addChangeListener?: (listener: () => void) => void
+	removeChangeListener?: (listener: () => void) => void
+	getCurrentUser?: () => { premiumType?: number | null } | undefined
+}
+
+function readUserHasPremium(store: PremiumUserStore): boolean {
+	const t = store.getCurrentUser?.()?.premiumType
+	return typeof t === 'number' && t > 0
+}
+
+function useHasNitro(): boolean {
+	// Capture Discord's hook once per mount when PremiumUtils is initialized,
+	// and also read UserStore.premiumType as an always-available fallback.
+	const [usePremiumDisplay] = useState(() => lookupHasPremiumHook())
+	const fromUser = useFluxStoreValue('UserStore', readUserHasPremium, false)
+	const fromDisplay = usePremiumDisplay ? Boolean(usePremiumDisplay()) : false
+	return fromDisplay || fromUser
+}
 
 function openQuests(
 	showBadge: boolean | undefined,
@@ -342,7 +377,10 @@ export function YouTopRightHeader({
 
 	const ShopIcon = headerIcon('ShopIcon')
 	const NitroWheelIcon = headerIcon('NitroWheelIcon')
+	const hasNitro = useHasNitro()
 	const showQuests = isEligibleForQuests()
+	// Show Nitro upsell pill only for non-Nitro users (matching 329.13).
+	const showNitro = !hasNitro && Boolean(NitroWheelIcon)
 	// Show Settings in the top-right header only when the Settings bottom tab
 	// is disabled; when the Settings tab is enabled, omit it here.
 	const showSettings = !settings.tabs.settings
@@ -361,7 +399,7 @@ export function YouTopRightHeader({
 					onPress={navigateToShop}
 				/>
 			) : null}
-			{NitroWheelIcon ? (
+			{showNitro && NitroWheelIcon ? (
 				<HeaderButton
 					styles={styles}
 					icon={<NitroWheelIcon size="sm" color={white} />}

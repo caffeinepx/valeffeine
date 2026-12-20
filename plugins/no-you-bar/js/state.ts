@@ -99,24 +99,51 @@ export function triggerTabAnimation(tab: Tab) {
 	for (const listener of tabPressListeners) listener(tab, next)
 }
 
-export function useTabPressEffect(tab: Tab, play: () => void) {
+// Check on initial mount of an active tab icon whether the user just tapped
+// this tab to navigate here. Returns the sequence id to mark consumed (or 0).
+export function readRecentTabPress(tab: Tab, selected: boolean): number {
+	if (!selected) return 0
+	const seq = tabPressSeq[tab]
+	if (seq > 0 && Date.now() - tabPressTime[tab] <= TAB_PULSE_WINDOW_MS) {
+		return seq
+	}
+	return 0
+}
+
+export function useTabPressEffect(
+	tab: Tab,
+	selected: boolean,
+	play: () => void,
+	initialConsumedSeq = 0,
+) {
 	const playRef = useRef(play)
 	playRef.current = play
-	const lastPlayedRef = useRef(0)
+	const selectedRef = useRef(selected)
+	selectedRef.current = selected
+	const lastPlayedRef = useRef(initialConsumedSeq)
 
 	useEffect(() => {
-		// If this TabBar mounted right after the user tapped `tab`, play once.
-		const seq = tabPressSeq[tab]
-		if (
-			seq > lastPlayedRef.current &&
-			Date.now() - tabPressTime[tab] <= TAB_PULSE_WINDOW_MS
-		) {
-			lastPlayedRef.current = seq
-			playRef.current()
+		// For non-Lottie icons (e.g. You avatar / Settings gear) that don't use
+		// `autoPlay`, play immediately on mount if this tab was just pressed.
+		if (initialConsumedSeq === 0 && selectedRef.current) {
+			const seq = readRecentTabPress(tab, true)
+			if (seq > lastPlayedRef.current) {
+				lastPlayedRef.current = seq
+				playRef.current()
+			}
 		}
 
+		// Only fire live playback on the screen where this tab is the active tab;
+		// firing on an outgoing screen's inactive icon causes Android LottieView
+		// to pause mid-animation and resume later when switching back.
 		const listener = (pressed: Tab, nextSeq: number) => {
-			if (pressed !== tab || nextSeq <= lastPlayedRef.current) return
+			if (
+				pressed !== tab ||
+				!selectedRef.current ||
+				nextSeq <= lastPlayedRef.current
+			) {
+				return
+			}
 			lastPlayedRef.current = nextSeq
 			playRef.current()
 		}
@@ -124,7 +151,7 @@ export function useTabPressEffect(tab: Tab, play: () => void) {
 		return () => {
 			tabPressListeners.delete(listener)
 		}
-	}, [tab])
+	}, [tab, initialConsumedSeq])
 }
 
 const storageListeners = new Set<() => void>()

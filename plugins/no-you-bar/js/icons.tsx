@@ -1,8 +1,8 @@
 import { Design } from '@valenced/discord/design'
 import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Animated } from 'react-native'
-import { useTabPressEffect } from './state'
+import { readRecentTabPress, useTabPressEffect } from './state'
 import type { ComponentType, Ref } from 'react'
 import type { Props } from './state'
 
@@ -29,6 +29,7 @@ type LottieIconComp = ComponentType<{
 	size?: string
 	color?: unknown
 	opacity?: number
+	autoPlay?: boolean
 }>
 
 const ICON_CHOICES = {
@@ -128,28 +129,48 @@ export function clipViewModule(): ClipViewMod | undefined {
 	return clipViewCache
 }
 
-export function HomeTabIcon({ color }: { color: unknown }) {
+export function HomeTabIcon({
+	color,
+	selected,
+}: {
+	color: unknown
+	selected: boolean
+}) {
 	const ref = useRef<LottieHandle>(null)
+	const [mountSeq] = useState(() => readRecentTabPress('home', selected))
 	const play = useCallback(() => {
 		ref.current?.play?.()
 	}, [])
-	useTabPressEffect('home', play)
+	useTabPressEffect('home', selected, play, mountSeq)
 
 	const Lottie = lottieIcon('ServerTabLottie')
-	if (Lottie) return <Lottie ref={ref} size="md" color={color} />
+	if (Lottie)
+		return <Lottie ref={ref} size="md" color={color} autoPlay={mountSeq > 0} />
 	const Fallback = staticIcon('home')
 	return Fallback ? <Fallback size="md" color={color} /> : null
 }
 
-export function NotificationsTabIcon({ color }: { color: unknown }) {
+export function NotificationsTabIcon({
+	color,
+	selected,
+}: {
+	color: unknown
+	selected: boolean
+}) {
 	const ref = useRef<LottieHandle>(null)
+	// Pass autoPlay={true} when Notifications mounts directly after a tap so
+	// LottieIcon's native onAnimationLoaded does not reset playback to frame 0.
+	const [mountSeq] = useState(() =>
+		readRecentTabPress('notifications', selected),
+	)
 	const play = useCallback(() => {
 		ref.current?.play?.()
 	}, [])
-	useTabPressEffect('notifications', play)
+	useTabPressEffect('notifications', selected, play, mountSeq)
 
 	const Lottie = lottieIcon('NotificationsTabLottie')
-	if (Lottie) return <Lottie ref={ref} size="md" color={color} />
+	if (Lottie)
+		return <Lottie ref={ref} size="md" color={color} autoPlay={mountSeq > 0} />
 	const Fallback = staticIcon('bell')
 	return Fallback ? <Fallback size="md" color={color} /> : null
 }
@@ -185,6 +206,7 @@ export function YouTabIcon({
 	reduceMotion: boolean
 }) {
 	const lottieRef = useRef<LottieHandle>(null)
+	const [mountSeq] = useState(() => readRecentTabPress('profile', selected))
 	const scale = useRef(new Animated.Value(1)).current
 	const rot = useRef(new Animated.Value(0)).current
 	const wobbleX = useRef(new Animated.Value(1)).current
@@ -237,7 +259,10 @@ export function YouTabIcon({
 		]).start()
 	}, [reduceMotion, rot, scale, wobbleX, wobbleY])
 
-	useTabPressEffect('profile', play)
+	const isCustomAvatar = Boolean(
+		avatarComponent() && user && user.avatar != null,
+	)
+	useTabPressEffect('profile', selected, play, isCustomAvatar ? 0 : mountSeq)
 
 	const Avatar = avatarComponent()
 	if (Avatar && user && user.avatar != null) {
@@ -279,6 +304,7 @@ export function YouTabIcon({
 				size="md"
 				color={color}
 				opacity={selected ? 1 : 0.5}
+				autoPlay={mountSeq > 0}
 			/>
 		)
 	}
@@ -290,9 +316,11 @@ export function YouTabIcon({
 // so resetting back to 0deg is visually seamless) paired with a light squish.
 export function SettingsTabIcon({
 	color,
+	selected,
 	reduceMotion,
 }: {
 	color: unknown
+	selected: boolean
 	reduceMotion: boolean
 }) {
 	const spin = useRef(new Animated.Value(0)).current
@@ -322,7 +350,7 @@ export function SettingsTabIcon({
 		})
 	}, [reduceMotion, scale, spin])
 
-	useTabPressEffect('settings', play)
+	useTabPressEffect('settings', selected, play)
 
 	const Gear = staticIcon('settings')
 	if (!Gear) return null

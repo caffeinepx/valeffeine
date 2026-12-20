@@ -183,7 +183,7 @@ function editYouInner(out: unknown) {
 	const detectedTop = findBackButtonTopPadding(out)
 	const topPadding = detectedTop >= 0 ? detectedTop : 12
 
-	return rewrite(out, el => {
+	const visit: Visit = el => {
 		const name = typeName(el.type)
 		if (name === 'BackButton') return null
 		if (name === 'YouBannerDecorations') {
@@ -194,7 +194,8 @@ function editYouInner(out: unknown) {
 			})
 		}
 		// Trim the extra bottom scroll padding reserved for the removed floating
-		// nav pill on UnconnectedYouScreen's ScrollView.
+		// nav pill on UnconnectedYouScreen's ScrollView while still recursing into
+		// its children so BackButton inside the banner is dropped.
 		const contentStyle = el.props.contentContainerStyle as
 			| { paddingBottom?: unknown }
 			| undefined
@@ -205,15 +206,19 @@ function editYouInner(out: unknown) {
 			contentStyle.paddingBottom > 48 &&
 			'onScroll' in el.props
 		) {
+			const nextChildren = rewrite(el.props.children, visit)
 			return {
 				...el,
 				props: {
 					...el.props,
 					contentContainerStyle: { ...contentStyle, paddingBottom: 16 },
+					children: nextChildren,
 				},
 			}
 		}
-	})
+	}
+
+	return rewrite(out, visit)
 }
 
 // Settings: SettingsNavigator is a native stack whose first screen,

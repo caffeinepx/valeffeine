@@ -263,10 +263,12 @@ const sheet = (colors = tokenColors()) => ({
 		alignItems: 'center',
 		justifyContent: 'center',
 	},
+	// 329.13 Notifications red count badge: bottom-right of the 24dp bell icon
+	// (top: 9, left: 15), paired with a ClipView circular cutout.
 	badge: {
 		position: 'absolute',
-		top: -4,
-		left: 14,
+		top: 9,
+		left: 15,
 		minWidth: 16,
 		height: 16,
 		paddingHorizontal: 4,
@@ -278,8 +280,8 @@ const sheet = (colors = tokenColors()) => ({
 	},
 	dot: {
 		position: 'absolute',
-		top: -2,
-		left: 18,
+		top: 11,
+		left: 17,
 		width: 8,
 		height: 8,
 		borderRadius: 4,
@@ -287,11 +289,12 @@ const sheet = (colors = tokenColors()) => ({
 			colors.BACKGROUND_FEEDBACK_NOTIFICATION ?? colors.STATUS_DANGER,
 	},
 	// 329.13 Home unread purple dot: 12x12 brand-colored circle at bottom-right
-	// of the 24dp icon (top: 12, left: 15), paired with a ClipView cutout.
+	// of the 24dp icon (top: 11, left: 19), paired with a centered 18dp ClipView
+	// cutout (x: 16, y: 8).
 	homeUnreadDot: {
 		position: 'absolute',
-		top: 12,
-		left: 15,
+		top: 11,
+		left: 19,
 		width: 12,
 		height: 12,
 		borderRadius: 6,
@@ -336,13 +339,18 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 		{
 			tab: 'home',
 			label: 'Home',
-			glyph: <HomeTabIcon color={tint('home')} />,
+			glyph: <HomeTabIcon color={tint('home')} selected={active === 'home'} />,
 			badge: 'home',
 		},
 		{
 			tab: 'notifications',
 			label: 'Notifications',
-			glyph: <NotificationsTabIcon color={tint('notifications')} />,
+			glyph: (
+				<NotificationsTabIcon
+					color={tint('notifications')}
+					selected={active === 'notifications'}
+				/>
+			),
 			badge: 'notifications',
 		},
 		{
@@ -362,7 +370,11 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 			tab: 'settings',
 			label: 'Settings',
 			glyph: (
-				<SettingsTabIcon color={tint('settings')} reduceMotion={reduceMotion} />
+				<SettingsTabIcon
+					color={tint('settings')}
+					selected={active === 'settings'}
+					reduceMotion={reduceMotion}
+				/>
 			),
 		},
 	]
@@ -432,17 +444,22 @@ function TabButton({
 					glyph={spec.glyph}
 					barBackground={barBackground}
 				/>
+			) : spec.badge === 'notifications' ? (
+				found.badge ? (
+					<NotificationsIconLive
+						styles={styles}
+						glyph={spec.glyph}
+						barBackground={barBackground}
+					/>
+				) : (
+					<NotificationsIconStore
+						styles={styles}
+						glyph={spec.glyph}
+						barBackground={barBackground}
+					/>
+				)
 			) : (
-				<View style={styles.iconBox}>
-					{spec.glyph}
-					{spec.badge === 'notifications' ? (
-						found.badge ? (
-							<NotificationsBadgeLive styles={styles} />
-						) : (
-							<NotificationsBadgeStore styles={styles} />
-						)
-					) : null}
-				</View>
+				<View style={styles.iconBox}>{spec.glyph}</View>
 			)}
 			{showLabel ? (
 				// 358.15 uses Mana typography (`footnote/medium`, 10dp); @valenced/types
@@ -506,13 +523,12 @@ function HomeIconWithUnread({
 	const circleShape = clipMod?.CutoutShape?.Circle ?? 'circle'
 
 	// Prefer native ClipView transparent cutout (exact 329.13 geometry: 18dp
-	// cutout circle centered on the 12dp bottom-right dot) so the cutout works
-	// cleanly even on custom wallpaper themes. Fall back to a matching border
-	// if ClipView has not initialized yet.
+	// cutout circle centered at (25, 17) on the 12dp dot at left: 19, top: 11)
+	// so the cutout works cleanly even on custom wallpaper themes.
 	if (ClipView) {
 		return (
 			<View style={styles.iconBox}>
-				<ClipView cutouts={[{ shape: circleShape, x: 12, y: 9, size: 18 }]}>
+				<ClipView cutouts={[{ shape: circleShape, x: 16, y: 8, size: 18 }]}>
 					{glyph}
 				</ClipView>
 				<View style={styles.homeUnreadDot} />
@@ -579,17 +595,39 @@ function useMentionCount(): number {
 
 const NO_BADGE = (): Badge => ({})
 
-function NotificationsBadgeLive({ styles }: { styles: Styles }) {
+function NotificationsIconLive({
+	styles,
+	glyph,
+	barBackground,
+}: {
+	styles: Styles
+	glyph: ReactNode
+	barBackground: string | undefined
+}) {
 	const [useBadge] = useState(() => found.badge ?? NO_BADGE)
 	const badge: Badge = useBadge()
 	const mentions = useMentionCount()
 	const overdueCount = useOverdueReminderCount()
 	const total = (badge?.value ?? 0) + mentions
-	return badgeView(styles, total, Boolean(badge?.showDot) || overdueCount > 0)
+	return renderBadgedIcon(
+		styles,
+		glyph,
+		barBackground,
+		total,
+		Boolean(badge?.showDot) || overdueCount > 0,
+	)
 }
 
 // Cold-start path before useNotificationsTabBadge.tsx initializes.
-function NotificationsBadgeStore({ styles }: { styles: Styles }) {
+function NotificationsIconStore({
+	styles,
+	glyph,
+	barBackground,
+}: {
+	styles: Styles
+	glyph: ReactNode
+	barBackground: string | undefined
+}) {
 	const localCount = useFluxStoreValue(
 		'NotificationCenterItemsStore',
 		readLocalNotificationsCount,
@@ -597,18 +635,60 @@ function NotificationsBadgeStore({ styles }: { styles: Styles }) {
 	)
 	const mentions = useMentionCount()
 	const overdueCount = useOverdueReminderCount()
-	return badgeView(styles, localCount + mentions, overdueCount > 0)
+	return renderBadgedIcon(
+		styles,
+		glyph,
+		barBackground,
+		localCount + mentions,
+		overdueCount > 0,
+	)
 }
 
-function badgeView(styles: Styles, count: number, showDot?: boolean) {
-	if (count > 0)
-		return (
-			<View style={styles.badge}>
-				<Design.Text variant={'footnote/semibold' as never} color="white">
-					{count > 99 ? '99+' : String(count)}
-				</Design.Text>
-			</View>
-		)
-	if (showDot) return <View style={styles.dot} />
-	return null
+function renderBadgedIcon(
+	styles: Styles,
+	glyph: ReactNode,
+	barBackground: string | undefined,
+	count: number,
+	showDot?: boolean,
+) {
+	if (count <= 0 && !showDot) {
+		return <View style={styles.iconBox}>{glyph}</View>
+	}
+
+	const clipMod = clipViewModule()
+	const ClipView = clipMod?.default
+	const circleShape = clipMod?.CutoutShape?.Circle ?? 'circle'
+
+	// Cutout centered on the bottom-right badge (16dp at left: 15, top: 9 ->
+	// center 23, 17 -> 22dp circle at x: 12, y: 6) or dot (8dp at left: 17,
+	// top: 11 -> center 21, 15 -> 14dp circle at x: 14, y: 8).
+	const cutout =
+		count > 0
+			? { shape: circleShape, x: 12, y: 6, size: 22 }
+			: { shape: circleShape, x: 14, y: 8, size: 14 }
+
+	const iconNode = ClipView ? (
+		<ClipView cutouts={[cutout]}>{glyph}</ClipView>
+	) : (
+		glyph
+	)
+	const fallbackBorder =
+		!ClipView && barBackground
+			? { borderWidth: 2, borderColor: barBackground }
+			: null
+
+	return (
+		<View style={styles.iconBox}>
+			{iconNode}
+			{count > 0 ? (
+				<View style={[styles.badge, fallbackBorder]}>
+					<Design.Text variant={'footnote/semibold' as never} color="white">
+						{count > 99 ? '99+' : String(count)}
+					</Design.Text>
+				</View>
+			) : (
+				<View style={[styles.dot, fallbackBorder]} />
+			)}
+		</View>
+	)
 }
