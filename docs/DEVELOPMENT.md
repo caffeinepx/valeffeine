@@ -28,6 +28,22 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
+## Task 1. Chatbar Restore (v2.0.0 rewrite)
+
+**Folder:** `plugins/chatbar-restore`  
+**Id:** `dev.caffeinepx.chatbar-restore`  
+**Name:** Chatbar Restore  
+**Description:** Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.
+
+### 2.0.0, 2026-12-20, clean rewrite for Discord 358.15 Stable
+
+- Rewritten from scratch against the Hermes v98 bundle of Discord 358.15 Stable (`com.discord_358.15_-_Stable-358015.apkm`) and bumped to `2.0.0` (above the previously published `1.0.1` ZIP).
+- Why `1.0.1` broke other plugins: it mutated `memo(ChatInput).type` directly instead of composing via `@valenced/patcher`, and it re-parented `floatingMainContents` children by fragile positional/padding heuristics (`kids[fieldIndex + 1]`, `isPaddingOnly`), breaking gift-button removers and chatbox-avatar plugins.
+- Clean two-layer architecture installed in `init()` (before `AppRegistry.runApplication`):
+  - **Safe default (`classicButtons: false`):** zero tree rewriting inside `floatingInputBox` or `floatingMainContents`. Uses `beforeJSX` on `ChatListNativeComponent` (`floatingChatInputEnabled: false`), `insteadJSX` on `ChatInputScrimGradient` (returns `null`), `@valenced/patcher` `after()` on `memo(ChatInput).type` (only strips `floatingScrimOverlap` and absolute-fill scrim siblings), and `beforeJSX` on `FloatingChatInputContainer` (drops `floatingContainer` to restore Discord's own `styles.container`, strips alpha from the resolved bar background on custom themes via `opaque()`, keeps symmetric 8dp bottom padding across keyboard animations, and paints the bottom safe-area skirt).
+  - **Opt-in classic mode (`classicButtons: true`):** runs only when enabled in plugin settings (`classic.ts`). Strips `floatingInputBox` chrome and groups `floatingMainContents` by actual Discord component references (`ChatInputActions`, `ChatInputSendButton`, `ChatInputCharCounter`) rather than array indices, keeping any plugin-injected items (like avatars) or removed buttons (like gift) intact inside the inner pill.
+- Not verified on a device in this session (no ADB device connected): both modes on 358.15 Stable (keyboard open/close, DMs, servers, threads, custom wallpaper themes, and interoperability with gift-hider / chatbox-avatar plugins).
+
 ## Task 2. NoYouBar
 
 **Folder:** `plugins/no-you-bar`  

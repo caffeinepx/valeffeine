@@ -2,12 +2,13 @@
 
 Living list of plugins in this repo. Update this file in the same change that adds, renames, or removes one.
 
-Last updated: 2026-12-20. NoYouBar 1.3.3: moved module and screen patches into `init()` so `YouBarThemed` is patched before `AppRegistry.runApplication` (fixes the cold-start race behind issue #2), subscribed to `Avatar.tsx` late loads, and eliminated unnecessary bar re-renders from noisy Flux stores, mount bumps, and already-cached icon slots (issue #1). Specs are in `docs/DEVELOPMENT.md`.
+Last updated: 2026-12-20. Chatbar Restore 2.0.0: rewritten from scratch for Discord 358.15 Stable with a non-destructive docked-bar foundation (default, zero row rewriting for maximum plugin compatibility) plus an opt-in Classic round buttons setting (329.13 look). NoYouBar 1.3.3: moved patches into `init()` and reduced bar re-renders. Specs are in `docs/DEVELOPMENT.md`.
 
 ## Plugins
 
 | Folder | Id | Version | Status | What it does |
 | --- | --- | --- | --- | --- |
+| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.0.0 | shipped | Task 1. Dock the floating chat bar full-width without the message scrim, with optional classic 329.13 round buttons. |
 | `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.3.3 | shipped | Task 2. Remove the You bar and bring back the old bottom tabs. |
 
 ## Themes
