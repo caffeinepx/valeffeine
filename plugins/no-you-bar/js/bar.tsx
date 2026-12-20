@@ -1,6 +1,6 @@
 import { Tokens } from '@valenced/discord/common/tokens'
 import { Design } from '@valenced/discord/design'
-import { Stores } from '@valenced/discord/flux'
+import { getStore, Stores } from '@valenced/discord/flux'
 import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
 import {
@@ -8,7 +8,7 @@ import {
 	isModuleInitialized,
 } from '@valenced/modules/metro'
 import { memo, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { switchTab } from './navigation'
 import { found, useFoundModules, useSettings } from './state'
 import type { ComponentType, ReactNode } from 'react'
@@ -66,18 +66,54 @@ function avatarComponent(): ComponentType<Props> | undefined {
 	return avatarCache
 }
 
-type UserStore = {
-	getCurrentUser?: () => unknown
+type FluxStore = {
 	addChangeListener?: (listener: () => void) => void
 	removeChangeListener?: (listener: () => void) => void
 }
 
-function userStore() {
-	return (Stores as Record<string, UserStore>).UserStore
+// Subscribe to a Flux store by name, handling both already-initialized stores
+// and stores that finish initializing after the bar first renders on cold start.
+function useFluxStoreValue<TStore extends FluxStore, TValue>(
+	name: string,
+	read: (store: TStore) => TValue,
+	fallback: TValue,
+): TValue {
+	const [value, setValue] = useState<TValue>(() => {
+		const store = (Stores as unknown as Record<string, TStore | undefined>)[
+			name
+		]
+		return store ? read(store) : fallback
+	})
+	useEffect(() => {
+		let attached: TStore | undefined
+		let listener: (() => void) | undefined
+		let disposed = false
+
+		const cancel = getStore<TStore>(name, raw => {
+			if (disposed) return
+			const store = raw as unknown as TStore
+			attached = store
+			const update = () => setValue(read(store))
+			listener = update
+			update()
+			store.addChangeListener?.(update)
+		})
+
+		return () => {
+			disposed = true
+			cancel?.()
+			if (attached && listener) attached.removeChangeListener?.(listener)
+		}
+	}, [name, read])
+	return value
 }
 
-function currentUser() {
-	return userStore()?.getCurrentUser?.()
+type UserStore = FluxStore & {
+	getCurrentUser?: () => unknown
+}
+
+function readCurrentUser(store: UserStore): unknown {
+	return store.getCurrentUser?.()
 }
 
 // The bar no longer re-renders with Discord's You bar, so it follows the
@@ -85,15 +121,7 @@ function currentUser() {
 // every user Discord loads; the state only changes when the current user
 // record does, so other emits cost a getter call.
 function useCurrentUser() {
-	const [user, setUser] = useState(currentUser)
-	useEffect(() => {
-		const store = userStore()
-		const update = () => setUser(currentUser())
-		update()
-		store?.addChangeListener?.(update)
-		return () => store?.removeChangeListener?.(update)
-	}, [])
-	return user
+	return useFluxStoreValue('UserStore', readCurrentUser, undefined)
 }
 
 // Long press on You: the account sheet (online status, switch accounts,
@@ -177,18 +205,47 @@ function tokenColors(): Record<string, unknown> {
 	)
 }
 
-// Themes may give the background token an alpha channel so a wallpaper shows
-// through. Content scrolls under the docked bar, so the bar itself must not
-// be see-through: the alpha is stripped and the theme's color kept.
-function opaque(color: unknown): unknown {
-	if (typeof color !== 'string') return color
-	const hex8 = /^#([0-9a-f]{6})[0-9a-f]{2}$/i.exec(color)
-	if (hex8) return `#${hex8[1]}`
-	const hex4 = /^#([0-9a-f]{3})[0-9a-f]$/i.exec(color)
-	if (hex4) return `#${hex4[1]}`
-	const fn = /^(rgb|hsl)a\((.+),[^,]*\)$/i.exec(color)
-	if (fn) return `${fn[1]}(${fn[2]})`
-	return color
+// Themes may give background tokens an alpha channel (or make them fully
+// transparent) so a wallpaper shows through. Tokens.default.colors.* are
+// semantic token objects until Design.createStyles resolves them at render
+// time, so alpha stripping must run on the resolved color string, not on the
+// raw token. Returns undefined for non-strings or zero-alpha / transparent
+// values so the caller can fall back to another solid theme surface token.
+function opaque(color: unknown): string | undefined {
+	if (typeof color !== 'string') return undefined
+	const trimmed = color.trim()
+	if (!trimmed || trimmed.toLowerCase() === 'transparent') return undefined
+	const hex8 = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(trimmed)
+	if (hex8) {
+		if (Number.parseInt(hex8[2], 16) === 0) return undefined
+		return `#${hex8[1]}`
+	}
+	const hex4 = /^#([0-9a-f]{3})([0-9a-f])$/i.exec(trimmed)
+	if (hex4) {
+		if (Number.parseInt(hex4[2], 16) === 0) return undefined
+		return `#${hex4[1]}`
+	}
+	const fnComma = /^(rgb|hsl)a\(\s*(.+?)\s*,\s*([^,)]+)\s*\)$/i.exec(trimmed)
+	if (fnComma) {
+		const alpha = Number.parseFloat(fnComma[3])
+		if (Number.isFinite(alpha) && alpha <= 0) return undefined
+		return `${fnComma[1]}(${fnComma[2]})`
+	}
+	const fnSlash = /^(rgb|hsl)a?\(\s*(.+?)\s*\/\s*([^/)]+)\s*\)$/i.exec(trimmed)
+	if (fnSlash) {
+		const alpha = Number.parseFloat(fnSlash[3])
+		if (Number.isFinite(alpha) && alpha <= 0) return undefined
+		return `${fnSlash[1]}(${fnSlash[2]})`
+	}
+	return trimmed
+}
+
+function resolvedBackground(style: unknown): unknown {
+	return (
+		StyleSheet.flatten(style as never) as
+			| { backgroundColor?: unknown }
+			| undefined
+	)?.backgroundColor
 }
 
 const sheet = (colors = tokenColors()) => ({
@@ -198,9 +255,19 @@ const sheet = (colors = tokenColors()) => ({
 		right: 0,
 		bottom: 0,
 		flexDirection: 'row',
-		backgroundColor: opaque(colors.BACKGROUND_BASE_LOWER),
+		backgroundColor: colors.BACKGROUND_BASE_LOWER,
 		borderTopWidth: 1,
 		borderTopColor: colors.BORDER_SUBTLE,
+	},
+	barFallbackFloating: {
+		backgroundColor:
+			colors.MOBILE_FLOATINGBAR_BACKGROUND ?? colors.BACKGROUND_BASE_LOW,
+	},
+	barFallbackLow: {
+		backgroundColor: colors.BACKGROUND_BASE_LOW,
+	},
+	barFallbackLowest: {
+		backgroundColor: colors.BACKGROUND_BASE_LOWEST,
 	},
 	tab: {
 		flex: 1,
@@ -306,8 +373,20 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 		},
 	]
 
+	const barBackground =
+		opaque(resolvedBackground(styles.bar)) ??
+		opaque(resolvedBackground(styles.barFallbackFloating)) ??
+		opaque(resolvedBackground(styles.barFallbackLow)) ??
+		opaque(resolvedBackground(styles.barFallbackLowest))
+
 	return (
-		<View style={[styles.bar, { paddingBottom: insets?.bottom ?? 0 }]}>
+		<View
+			style={[
+				styles.bar,
+				barBackground ? { backgroundColor: barBackground } : null,
+				{ paddingBottom: insets?.bottom ?? 0 },
+			]}
+		>
 			{tabs
 				.filter(spec => spec.tab === 'home' || settings.tabs[spec.tab])
 				.map(spec => (
@@ -336,13 +415,13 @@ function TabButton({
 }) {
 	let marker: ReactNode = null
 	if (spec.badge === 'notifications')
-		// The key remounts the badge when Discord's hook arrives late, so a
-		// mounted instance never has to change which hook it calls.
-		marker = (
-			<NotificationsBadge
-				key={found.badge ? 'live' : 'waiting'}
-				styles={styles}
-			/>
+		// Use Discord's hook once its module loads, and read the same stores
+		// directly on cold start before YouBarNotificationsButton or
+		// Notifications has initialized useNotificationsTabBadge.tsx.
+		marker = found.badge ? (
+			<NotificationsBadgeLive styles={styles} />
+		) : (
+			<NotificationsBadgeStore styles={styles} />
 		)
 	else if (spec.badge === 'home') marker = <MentionsBadge styles={styles} />
 
@@ -373,42 +452,87 @@ function TabButton({
 	)
 }
 
+// Stock YouBarNotificationsButton (358.15) combines two sources:
+// 1. useNotificationsTabBadge(): counts NotificationCenterStore.localItems
+//    whose type is one of the three NotificationCenterLocalItems below.
+// 2. SavedMessagesStore.getOverdueMessageReminderCount(): shows a red dot when
+//    there are overdue message reminders and the numeric badge is 0.
+const BADGED_LOCAL_NOTIFICATION_TYPES = new Set([
+	'INCOMING_FRIEND_REQUESTS',
+	'INCOMING_GAME_FRIEND_REQUESTS',
+	'MOBILE_NATIVE_UPDATE_AVAILABLE',
+])
+
+type NotificationCenterStore = FluxStore & {
+	localItems?: readonly { type?: string }[]
+}
+
+function readLocalNotificationsCount(store: NotificationCenterStore): number {
+	const items = store.localItems
+	if (!Array.isArray(items)) return 0
+	let count = 0
+	for (const item of items) {
+		if (item?.type && BADGED_LOCAL_NOTIFICATION_TYPES.has(item.type)) count++
+	}
+	return count
+}
+
+type SavedMessagesStore = FluxStore & {
+	getOverdueMessageReminderCount?: () => number
+}
+
+function readOverdueReminderCount(store: SavedMessagesStore): number {
+	return store.getOverdueMessageReminderCount?.() ?? 0
+}
+
+function useOverdueReminderCount(): number {
+	return useFluxStoreValue('SavedMessagesStore', readOverdueReminderCount, 0)
+}
+
 const NO_BADGE = (): Badge => ({})
 
 // Discord's badge hook lives in its own component, so whatever hooks it runs
 // inside can never shift the hook order of the bar. The hook is captured once
 // per mounted instance (never swapped while mounted, so React's hook order
-// holds); when the module loads late, the key in TabButton remounts this
-// with the real hook instead of keeping the no-op.
-function NotificationsBadge({ styles }: { styles: Styles }) {
+// holds).
+function NotificationsBadgeLive({ styles }: { styles: Styles }) {
 	const [useBadge] = useState(() => found.badge ?? NO_BADGE)
 	const badge: Badge = useBadge()
-	return badgeView(styles, badge?.value ?? 0, badge?.showDot)
+	const overdueCount = useOverdueReminderCount()
+	return badgeView(
+		styles,
+		badge?.value ?? 0,
+		Boolean(badge?.showDot) || overdueCount > 0,
+	)
+}
+
+// Cold-start path: NoYouBar drops YouBarThemed's children, so
+// YouBarNotificationsButton never mounts to initialize
+// useNotificationsTabBadge.tsx. Read the same stores directly until it loads.
+function NotificationsBadgeStore({ styles }: { styles: Styles }) {
+	const count = useFluxStoreValue(
+		'NotificationCenterStore',
+		readLocalNotificationsCount,
+		0,
+	)
+	const overdueCount = useOverdueReminderCount()
+	return badgeView(styles, count, overdueCount > 0)
 }
 
 // Home: mentions across servers and DMs, like the old home tab and the red
 // counts on the server rail. GuildReadStateStore.getTotalMentionCount() sums
-// every guild plus the DM bucket (passing `true` would leave DMs out).
-type MentionStore = {
+// every guild plus the DM bucket (passing `true` would leave DMs out). Numeric
+// badge only when there are mentions; no dot for generic unread messages.
+type MentionStore = FluxStore & {
 	getTotalMentionCount?: (excludePrivate?: boolean) => number
-	addChangeListener?: (listener: () => void) => void
-	removeChangeListener?: (listener: () => void) => void
 }
 
-function readMentions() {
-	const store = (Stores as Record<string, MentionStore>).GuildReadStateStore
-	return store?.getTotalMentionCount?.() ?? 0
+function readTotalMentions(store: MentionStore): number {
+	return store.getTotalMentionCount?.() ?? 0
 }
 
 function MentionsBadge({ styles }: { styles: Styles }) {
-	const [count, setCount] = useState(readMentions)
-	useEffect(() => {
-		const store = (Stores as Record<string, MentionStore>).GuildReadStateStore
-		const update = () => setCount(readMentions())
-		update()
-		store?.addChangeListener?.(update)
-		return () => store?.removeChangeListener?.(update)
-	}, [])
+	const count = useFluxStoreValue('GuildReadStateStore', readTotalMentions, 0)
 	return badgeView(styles, count)
 }
 

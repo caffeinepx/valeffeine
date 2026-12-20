@@ -52,7 +52,7 @@ export function swapRender(
 // not exported. Their element types are taken from the rendered tree and
 // swapped for a wrapper (cached per type, so React keeps the same identity)
 // that calls the original and edits what it returns. Matching is by function
-// name and testID as they are in 352.6; re-check them after a client update.
+// name and testID as verified in 358.15; re-check them after a client update.
 
 type Edit = (out: unknown) => unknown
 

@@ -6,8 +6,8 @@ import SettingsComponent from './settings'
 import { DEFAULT_SETTINGS, found, foundModulesChanged } from './state'
 import type { Badge, RootRef, Storage } from './state'
 
-// Read from the Hermes bundle of Discord 352.6 Alpha. Notes are in
-// docs/DEVELOPMENT.md, task 2.
+// Verified against the Hermes bundle of Discord 358.15 Stable (originally read
+// from 352.6 Alpha). Notes are in docs/DEVELOPMENT.md, task 2.
 //
 // 352.6 has no tab navigator left. TabsNavigator.tsx (still in 329.13) is gone,
 // and the Tabs V2 / You Tab experiments are not in the bundle. Navigation is:
@@ -62,8 +62,8 @@ export default plugin({
 				`${BASE}native/tabs/notifications/useNotificationsTabBadge.tsx`,
 				exports => {
 					found.badge = (exports as { default?: () => Badge }).default
-					// A bar rendered before this module loaded has a no-op
-					// badge; re-render it so it remounts onto the real hook.
+					// Swap from the direct store fallback to Discord's hook
+					// once useNotificationsTabBadge.tsx initializes.
 					foundModulesChanged()
 				},
 			),
