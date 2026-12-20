@@ -8,13 +8,26 @@
       "description": "Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.",
       "author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
       "channels": {
-        "latest": "2.0.0"
+        "latest": "2.1.0"
       },
       "versions": {
         "2.0.0": {
           "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.chatbar-restore@2.0.0.zip",
           "sha256": "e1ff0f50783e2532c5d1e98b2b5d7d6fac2ab11dd5338cf63cfbe031ad120396",
           "size": 4428,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        },
+        "2.1.0": {
+          "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.chatbar-restore@2.1.0.zip",
+          "sha256": "4cfce250b29c3fc43272748a6656cb720cbee035d21db1d0e8b30167d5c34ed9",
+          "size": 4883,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
