@@ -17,7 +17,7 @@ import type { Badge, Props, Tab } from './state'
 // The bar itself: icons, styles, badges, and the TabBar component.
 
 const ICONS = 'design/components/Icon/native/redesign/generated/'
-const AVATAR = 'design/void/Avatar/native/Avatar.tsx'
+export const AVATAR_PATH = 'design/void/Avatar/native/Avatar.tsx'
 
 export const BAR_HEIGHT = 56
 // AvatarSizes.TABS_22: the size Discord kept for the old You tab.
@@ -43,6 +43,17 @@ export const ICON_PATHS = [...new Set(Object.values(ICON_CHOICES).flat())].map(
 
 const iconCache: Partial<Record<keyof typeof ICON_CHOICES, Icon>> = {}
 
+export function hasUncachedIconForPath(path: string): boolean {
+	for (const [slot, names] of Object.entries(ICON_CHOICES) as [
+		keyof typeof ICON_CHOICES,
+		readonly string[],
+	][]) {
+		if (iconCache[slot]) continue
+		if (names.some(name => `${ICONS}${name}.tsx` === path)) return true
+	}
+	return false
+}
+
 function icon(slot: keyof typeof ICON_CHOICES): Icon | undefined {
 	if (iconCache[slot]) return iconCache[slot]
 	for (const name of ICON_CHOICES[slot]) {
@@ -58,9 +69,13 @@ function icon(slot: keyof typeof ICON_CHOICES): Icon | undefined {
 }
 
 let avatarCache: ComponentType<Props> | undefined
+export function hasCachedAvatar(): boolean {
+	return avatarCache !== undefined
+}
+
 function avatarComponent(): ComponentType<Props> | undefined {
 	if (avatarCache) return avatarCache
-	const [exports] = lookupModuleWithImportedPath(AVATAR) as unknown[]
+	const [exports] = lookupModuleWithImportedPath(AVATAR_PATH) as unknown[]
 	const fn = (exports as { default?: unknown } | undefined)?.default
 	if (fn) avatarCache = fn as ComponentType<Props>
 	return avatarCache
@@ -88,12 +103,20 @@ function useFluxStoreValue<TStore extends FluxStore, TValue>(
 		let attached: TStore | undefined
 		let listener: (() => void) | undefined
 		let disposed = false
+		let hasLast = false
+		let lastValue: TValue | undefined
 
 		const cancel = getStore<TStore>(name, raw => {
 			if (disposed) return
 			const store = raw as unknown as TStore
 			attached = store
-			const update = () => setValue(read(store))
+			const update = () => {
+				const next = read(store)
+				if (hasLast && Object.is(lastValue, next)) return
+				hasLast = true
+				lastValue = next
+				setValue(prev => (Object.is(prev, next) ? prev : next))
+			}
 			listener = update
 			update()
 			store.addChangeListener?.(update)
@@ -402,6 +425,13 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 	)
 })
 
+const TAB_PRESS: Record<Tab, () => void> = {
+	home: () => switchTab('home'),
+	notifications: () => switchTab('notifications'),
+	profile: () => switchTab('profile'),
+	settings: () => switchTab('settings'),
+}
+
 function TabButton({
 	styles,
 	spec,
@@ -428,7 +458,7 @@ function TabButton({
 	return (
 		<Pressable
 			style={styles.tab}
-			onPress={() => switchTab(spec.tab)}
+			onPress={TAB_PRESS[spec.tab]}
 			onLongPress={spec.tab === 'profile' ? openAccountSheet : undefined}
 			accessibilityRole="tab"
 			accessibilityLabel={spec.label}

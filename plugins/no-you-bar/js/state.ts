@@ -53,27 +53,46 @@ export const found: {
 } = {}
 
 // Discord's modules can finish loading after the bar has already rendered.
-// start() calls foundModulesChanged() when one of the modules above arrives;
-// a bar that already rendered without it re-renders and picks it up. Without
-// this, a bar that rendered before useNotificationsTabBadge loaded would keep
-// its no-op badge forever.
+// init() calls foundModulesChanged() when a needed module arrives; a bar that
+// already rendered without it re-renders and picks it up. Tracking a monotonic
+// version avoids an unnecessary second render on mount when nothing arrived
+// between the initial render and the effect subscription.
 const moduleListeners = new Set<() => void>()
+let moduleVersion = 0
 
 export function foundModulesChanged() {
+	moduleVersion++
 	for (const listener of moduleListeners) listener()
 }
 
 export function useFoundModules() {
-	const [, bump] = useState(0)
+	const [, setVersion] = useState(moduleVersion)
 	useEffect(() => {
-		const listener = () => bump(n => n + 1)
+		const listener = () => setVersion(moduleVersion)
 		moduleListeners.add(listener)
-		// A module may have arrived between this render and the subscription.
-		listener()
+		// Only triggers a re-render if a module arrived between render and effect.
+		setVersion(prev => (prev === moduleVersion ? prev : moduleVersion))
 		return () => {
 			moduleListeners.delete(listener)
 		}
 	}, [])
+}
+
+const storageListeners = new Set<() => void>()
+
+export function setStorage(storage: Storage | undefined) {
+	found.storage = storage
+	for (const listener of storageListeners) listener()
+}
+
+function sameSettings(a: Settings, b: Settings) {
+	return (
+		a.showLabels === b.showLabels &&
+		a.fullScreenSettings === b.fullScreenSettings &&
+		a.tabs.notifications === b.tabs.notifications &&
+		a.tabs.profile === b.tabs.profile &&
+		a.tabs.settings === b.tabs.settings
+	)
 }
 
 // Plain state + subscribe, so the hooks here are the same on every render
@@ -100,8 +119,23 @@ export function fullScreenSettings() {
 export function useSettings() {
 	const [settings, setSettings] = useState(readSettings)
 	useEffect(() => {
-		setSettings(readSettings())
-		return found.storage?.subscribe(() => setSettings(readSettings()))
+		let unsubStorage: (() => void) | undefined
+		const update = () => {
+			const next = readSettings()
+			setSettings(prev => (sameSettings(prev, next) ? prev : next))
+		}
+		const attach = () => {
+			unsubStorage?.()
+			unsubStorage = undefined
+			update()
+			unsubStorage = found.storage?.subscribe(update)
+		}
+		storageListeners.add(attach)
+		attach()
+		return () => {
+			storageListeners.delete(attach)
+			unsubStorage?.()
+		}
 	}, [])
 	return settings
 }

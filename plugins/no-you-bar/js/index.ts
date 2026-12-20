@@ -1,9 +1,20 @@
 import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { createElement } from 'react'
-import { ICON_PATHS, TabBar } from './bar'
+import {
+	AVATAR_PATH,
+	hasCachedAvatar,
+	hasUncachedIconForPath,
+	ICON_PATHS,
+	TabBar,
+} from './bar'
 import { fadeTabScreens, swapRender, withTabBar } from './screens'
 import SettingsComponent from './settings'
-import { DEFAULT_SETTINGS, found, foundModulesChanged } from './state'
+import {
+	DEFAULT_SETTINGS,
+	found,
+	foundModulesChanged,
+	setStorage,
+} from './state'
 import type { Badge, RootRef, Storage } from './state'
 
 // Verified against the Hermes bundle of Discord 358.15 Stable (originally read
@@ -41,14 +52,15 @@ export default plugin({
 		load: true,
 		default: DEFAULT_SETTINGS,
 	},
-	start({ cleanup, logger, jsonStorage }) {
-		logger.log('NoYouBar started')
-		found.storage = jsonStorage as unknown as Storage
-
+	// Install module patches in init() (before AppRegistry.runApplication and
+	// without waiting on async jsonStorage I/O) so YouBarThemed is patched
+	// before its first render on cold start.
+	init({ cleanup, logger }) {
 		const undoScreens = fadeTabScreens(logger)
 		cleanup(
 			() => {
-				found.storage = undefined
+				found.root = undefined
+				found.badge = undefined
 			},
 			...undoScreens,
 			getModuleWithImportedPath(
@@ -67,10 +79,15 @@ export default plugin({
 					foundModulesChanged()
 				},
 			),
-			// Icons Discord had not loaded yet when the bar first rendered.
+			// Icons and avatar that Discord had not loaded yet on first render.
 			...ICON_PATHS.map(path =>
-				getModuleWithImportedPath(path, () => foundModulesChanged()),
+				getModuleWithImportedPath(path, () => {
+					if (hasUncachedIconForPath(path)) foundModulesChanged()
+				}),
 			),
+			getModuleWithImportedPath(AVATAR_PATH, () => {
+				if (!hasCachedAvatar()) foundModulesChanged()
+			}),
 			getModuleWithImportedPath(`${BASE}native/you_bar/YouBar.tsx`, exports => {
 				// Discord's render still runs (its hooks stay in order), but its
 				// output is dropped for the bar, which memo keeps from
@@ -102,6 +119,13 @@ export default plugin({
 				},
 			),
 		)
+	},
+	start({ cleanup, logger, jsonStorage }) {
+		logger.log('NoYouBar started')
+		setStorage(jsonStorage as unknown as Storage)
+		cleanup(() => {
+			setStorage(undefined)
+		})
 	},
 	stop({ logger }) {
 		this.requireReload()

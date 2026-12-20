@@ -2,13 +2,13 @@
 
 Living list of plugins in this repo. Update this file in the same change that adds, renames, or removes one.
 
-Last updated: 2026-12-20. NoYouBar 1.3.2: verified against Discord 358.15 Stable, fixed the bar turning transparent under custom/wallpaper themes (alpha stripping now runs on the resolved render-time color instead of the raw semantic token, with opaque surface fallbacks), and fixed bottom-bar notification indicators on cold start (reads `NotificationCenterStore` and `SavedMessagesStore` via `getStore` and adds the overdue message reminder dot). Specs are in `docs/DEVELOPMENT.md`.
+Last updated: 2026-12-20. NoYouBar 1.3.3: moved module and screen patches into `init()` so `YouBarThemed` is patched before `AppRegistry.runApplication` (fixes the cold-start race behind issue #2), subscribed to `Avatar.tsx` late loads, and eliminated unnecessary bar re-renders from noisy Flux stores, mount bumps, and already-cached icon slots (issue #1). Specs are in `docs/DEVELOPMENT.md`.
 
 ## Plugins
 
 | Folder | Id | Version | Status | What it does |
 | --- | --- | --- | --- | --- |
-| `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.3.2 | shipped | Task 2. Remove the You bar and bring back the old bottom tabs. |
+| `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.3.3 | shipped | Task 2. Remove the You bar and bring back the old bottom tabs. |
 
 ## Themes
 
