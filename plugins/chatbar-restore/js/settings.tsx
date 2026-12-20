@@ -6,15 +6,7 @@ export default function SettingsComponent() {
 	const settings = useSettings()
 	return (
 		<Page>
-			<Design.TableRowGroup title="Chat bar style">
-				<Design.TableSwitchRow
-					label="Classic round buttons"
-					subLabel="Separate the + and mic/send buttons into 40dp round circles around the 40dp input pill (329.13 look). Turn off to keep Discord's inner pill untouched inside the docked bar."
-					value={settings.classicButtons}
-					onValueChange={(value: boolean) => {
-						found.storage?.set({ classicButtons: value })
-					}}
-				/>
+			<Design.TableRowGroup title="Appearance">
 				<Design.TableSwitchRow
 					label="Opaque bar on custom themes"
 					subLabel="Strip transparency from the docked bar background so chat messages never bleed through on wallpaper themes."

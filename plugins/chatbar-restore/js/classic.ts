@@ -1,4 +1,5 @@
-import { cloneElement, createElement, isValidElement } from 'react'
+import { Tokens } from '@valenced/discord/common/tokens'
+import { cloneElement, createElement, isValidElement, useState } from 'react'
 import { View } from 'react-native'
 import { flattenStyle, isVisibleColor, resolvePillColor } from './colors'
 import { found } from './state'
@@ -6,18 +7,20 @@ import type { ReactElement, ReactNode } from 'react'
 import type { ThemeSurfaces } from './colors'
 import type { Props } from './state'
 
-// Classic 329.13 layout: 40dp round filled (+) circle on the left, 40dp-tall
-// rounded input pill in the middle (text field + SilentTyping + emoji/gift +
-// any plugin-injected items), and 40dp round filled Send/Mic circle on the
-// right, spaced by 8dp gaps inside a 12dp-padded docked strip.
-//
-// Matching is driven by actual Discord component identity (with prop/name
-// fallbacks) rather than fragile style-key checklists, so it works cleanly on:
-//   - stock Discord 358.15 (SendButton inside floatingMainContents)
-//   - Material You Design / split-send plugins (SendButton already pulled out
-//     into a sibling wrapper next to the pill)
-//   - Hide Chat Buttons (gift button removed)
-//   - Silent Typing / chatbox avatar plugins (extra items inside the pill)
+// Classic 329.13 layout (always on):
+// - Stock 358.15 (+ Hide Chat Buttons, Silent Typing, chatbox avatars):
+//   40dp round filled (+) circle on the left, 40dp-tall rounded input pill in
+//   the middle, and 40dp round filled Send/Mic circle on the right, spaced by
+//   8dp gaps inside the docked strip.
+// - Material You Expressive compatibility (dev.kmmiio99o.material-you-expressive):
+//   When M3 Expressive's Chat Input option is enabled, it replaces
+//   floatingMainContents inside floatingInputBox with its own composer element
+//   (props: node, sendButton, sendIndex, backgroundColor, horizontalPadding,
+//   verticalPadding, contextContent). We detect that element and meet in the
+//   middle: pull the (+) add-media button out to the left in an M3 Expressive
+//   squircle (borderRadius: 16, exact same measured height and fill as M3's
+//   composer pill and circular Send button), keeping M3's pill and Send button
+//   intact beside it inside our docked bar.
 
 type Style = Record<string, unknown>
 
@@ -31,11 +34,25 @@ type Paint = {
 	background?: unknown
 }
 
+type ExpressiveComposerProps = Props & {
+	node: ReactElement<Props>
+	sendButton: ReactElement<Props>
+	sendIndex: number
+	backgroundColor?: unknown
+	horizontalPadding: number
+	verticalPadding: number
+	contextContent?: ReactNode
+}
+
 const CLASSIC = {
 	buttonSize: 40,
 	pillRadius: 20,
 	gap: 8,
 }
+
+// Material 3 Expressive rounded-square / squircle radius for action triggers
+// (matches Material You Expressive's FAB corner radius: 16dp).
+const EXPRESSIVE_SQUIRCLE_RADIUS = 16
 
 const BOX_RESET: Style = {
 	backgroundColor: 'transparent',
@@ -145,6 +162,20 @@ function isCharCounterElement(el: ReactElement<Props>): boolean {
 	return 'maxLength' in p && !('onSendMessage' in p)
 }
 
+function isExpressiveComposerElement(
+	el: ReactElement<Props>,
+): el is ReactElement<ExpressiveComposerProps> {
+	if (typeof el.type !== 'function') return false
+	const p = el.props
+	return (
+		isValidElement(p.node) &&
+		isValidElement(p.sendButton) &&
+		typeof p.sendIndex === 'number' &&
+		typeof p.horizontalPadding === 'number' &&
+		typeof p.verticalPadding === 'number'
+	)
+}
+
 function containsMatch(
 	node: ReactNode,
 	predicate: (el: ReactElement<Props>) => boolean,
@@ -161,15 +192,15 @@ function containsMatch(
 	return containsMatch(el.props.children, predicate, maxDepth - 1)
 }
 
-function circleStyle(bg: unknown): Style {
+function buttonShellStyle(size: number, radius: number, bg: unknown): Style {
 	return {
-		width: CLASSIC.buttonSize,
-		height: CLASSIC.buttonSize,
-		minWidth: CLASSIC.buttonSize,
-		minHeight: CLASSIC.buttonSize,
-		maxWidth: CLASSIC.buttonSize,
-		maxHeight: CLASSIC.buttonSize,
-		borderRadius: CLASSIC.buttonSize / 2,
+		width: size,
+		height: size,
+		minWidth: size,
+		minHeight: size,
+		maxWidth: size,
+		maxHeight: size,
+		borderRadius: radius,
 		margin: 0,
 		marginHorizontal: 0,
 		marginVertical: 0,
@@ -192,6 +223,10 @@ function circleStyle(bg: unknown): Style {
 	}
 }
 
+function circleStyle(bg: unknown): Style {
+	return buttonShellStyle(CLASSIC.buttonSize, CLASSIC.buttonSize / 2, bg)
+}
+
 function pillStyle(bg: unknown): Style {
 	return {
 		flex: 1,
@@ -209,17 +244,126 @@ function pillStyle(bg: unknown): Style {
 	}
 }
 
-function styleCircleNode(node: ReactElement<Props>, bg: unknown): ReactElement {
-	const fill = circleStyle(bg)
-	// If the button is already wrapped in a plain View (e.g. ChatInput's
-	// actions wrapper or Material You Design's send circle wrapper), restyle
-	// that wrapper in place to avoid double-wrapping.
+function styleButtonShell(
+	node: ReactElement<Props>,
+	shell: Style,
+): ReactElement {
 	if (node.type === View) {
 		return cloneElement(node, {
-			style: [node.props.style, fill],
+			style: [node.props.style, shell],
 		})
 	}
-	return createElement(View, { style: fill as never }, node)
+	return createElement(View, { style: shell as never }, node)
+}
+
+function styleCircleNode(node: ReactElement<Props>, bg: unknown): ReactElement {
+	return styleButtonShell(node, circleStyle(bg))
+}
+
+function defaultExpressiveSize(verticalPadding: number): number {
+	const mobileTokens = (
+		Tokens as {
+			default?: {
+				modules?: { mobile?: { CHAT_INPUT_SEND_BUTTON_HEIGHT?: number } }
+			}
+		}
+	).default?.modules?.mobile
+	const sendH = mobileTokens?.CHAT_INPUT_SEND_BUTTON_HEIGHT
+	return typeof sendH === 'number' && sendH > 0
+		? sendH + verticalPadding * 2
+		: 48
+}
+
+// Middle-ground wrapper when Material You Expressive's Chat Input is enabled:
+// separates the (+) add-media button to the left in an M3 Expressive squircle
+// (borderRadius: 16) sized dynamically to match M3's exact composer height,
+// while letting M3's pill and circular Send button render untouched beside it.
+function ExpressiveMiddleGroundRow({
+	composer,
+	fallbackBg,
+}: {
+	composer: ReactElement<ExpressiveComposerProps>
+	fallbackBg: unknown
+}) {
+	const p = composer.props
+	const [measuredSize, setMeasuredSize] = useState<number | undefined>(
+		undefined,
+	)
+
+	const baseSize = measuredSize ?? defaultExpressiveSize(p.verticalPadding)
+	const bg = isVisibleColor(p.backgroundColor) ? p.backgroundColor : fallbackBg
+
+	const rowChildren = p.node.props.children
+	if (!Array.isArray(rowChildren)) return composer
+
+	const fieldIndex = rowChildren.findIndex(kid =>
+		containsMatch(kid, isTextFieldElement, 4),
+	)
+	const actionsIndex = rowChildren.findIndex(
+		(kid, i) =>
+			(fieldIndex < 0 || i < fieldIndex) &&
+			containsMatch(kid, isActionsElement, 3),
+	)
+	if (actionsIndex < 0) return composer
+
+	const actionsKid = rowChildren[actionsIndex]
+	if (!isValidElement(actionsKid)) return composer
+
+	// Replace the actions slot with null (instead of splicing) so M3's
+	// props.sendIndex stays aligned with sendButton in p.node.props.children.
+	const nextRowChildren = rowChildren.map((kid, i) => {
+		if (i === actionsIndex) return null
+		if (i === fieldIndex && isValidElement(kid)) {
+			const fieldEl = kid as ReactElement<Props>
+			return cloneElement(fieldEl, {
+				style: [fieldEl.props.style, { marginLeft: 2 }],
+			})
+		}
+		return kid
+	})
+
+	const origOnLayout = p.node.props.onLayout as
+		| ((event: { nativeEvent?: { layout?: { height?: number } } }) => void)
+		| undefined
+
+	const nextNode = cloneElement(
+		p.node,
+		{
+			onLayout: (event: { nativeEvent?: { layout?: { height?: number } } }) => {
+				origOnLayout?.(event)
+				const h = event?.nativeEvent?.layout?.height
+				if (typeof h === 'number' && h > 0) {
+					const nextSize = Math.round(h + p.verticalPadding * 2)
+					setMeasuredSize(prev => prev ?? nextSize)
+				}
+			},
+		},
+		...nextRowChildren,
+	)
+
+	const nextComposer = cloneElement(composer, { node: nextNode })
+	const addButton = styleButtonShell(
+		actionsKid as ReactElement<Props>,
+		buttonShellStyle(baseSize, EXPRESSIVE_SQUIRCLE_RADIUS, bg),
+	)
+
+	return createElement(
+		View,
+		{
+			pointerEvents: 'box-none',
+			style: {
+				flexDirection: 'row',
+				alignItems: 'flex-end',
+				gap: CLASSIC.gap,
+			} as never,
+		},
+		addButton,
+		createElement(
+			View,
+			{ pointerEvents: 'box-none', style: { flex: 1, minWidth: 0 } as never },
+			nextComposer,
+		),
+	)
 }
 
 function detectPillBoxBackground(el: ReactElement<Props>): unknown {
@@ -372,6 +516,23 @@ function walkTree(
 	if (!isValidElement(node)) return node
 
 	const el = node as ReactElement<Props>
+
+	// Material You Expressive compatibility: if M3 Expressive's chat input
+	// composer replaced floatingMainContents, keep M3's pill + Send circle and
+	// separate (+) into a matching M3 Expressive squircle on the left.
+	if (isExpressiveComposerElement(el)) {
+		const fallbackBg = resolvePillColor(
+			el.props.backgroundColor ?? paint.background,
+			options.surfaces,
+			options.forceOpaque,
+		)
+		return createElement(ExpressiveMiddleGroundRow, {
+			key: el.key ?? 'chatbar-restore-m3-row',
+			composer: el,
+			fallbackBg,
+		})
+	}
+
 	const children = el.props.children
 
 	// Capture pill surface color from any pill-shaped ancestor of the text field.
@@ -408,9 +569,8 @@ function walkTree(
 					i !== textChildIdx && containsMatch(kid, isSendButtonElement, 3),
 			)
 
-			// Case 1: Outer split row (e.g., Material You Design moved SendButton out
-			// next to the pill box, while Actions/RightActions are still inside the
-			// pill box subtree).
+			// Case 1: Outer split row (another plugin moved SendButton out next to
+			// the pill box, while Actions/RightActions remain inside the pill box).
 			if (
 				sendSiblingIdx >= 0 &&
 				!hasSiblingActions &&
@@ -437,8 +597,6 @@ function walkTree(
 			// Case 2: Main row (holds Actions, TextField, RightActions, and optionally
 			// SendButton / CharCounter as direct children).
 			if (hasSiblingActions || hasSiblingRight || sendSiblingIdx >= 0) {
-				// Make sure we only match the innermost row (not an ancestor wrapping a
-				// deeper row that already holds the field + actions).
 				const textChildIsSelfField =
 					isValidElement(textChild) &&
 					(isTextFieldElement(textChild as ReactElement<Props>) ||
@@ -456,9 +614,9 @@ function walkTree(
 		}
 	}
 
-	// Case 3: Pill chrome wrapper (floatingInputBox / M3 pill box) wrapping the
-	// main row and optional ContextBar / EmojiSuggestionBarLarge. Strip its outer
-	// box chrome so our 40dp circles and 40dp inner pill stand cleanly on the bar.
+	// Case 3: Pill chrome wrapper (floatingInputBox) wrapping the main row and
+	// optional ContextBar / EmojiSuggestionBarLarge. Strip its outer chrome so
+	// our 40dp circles and 40dp inner pill sit directly on the docked bar.
 	let nextStyle: unknown[] | null = null
 	if (isPillChromeBox(el) && containsMatch(el, isTextFieldElement, 5)) {
 		const entries = styleEntries(el.props.style) ?? []

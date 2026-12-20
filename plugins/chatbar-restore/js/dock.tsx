@@ -34,8 +34,9 @@ import type { Logger, Props } from './state'
 //    (style, onLayout, children) flat on the element so other plugins running
 //    after(ChatInput) still see props.children normally. We render a plain View
 //    colored with BACKGROUND_BASE_LOWER, 1px BORDER_SUBTLE top border, and
-//    authentic 329.13 padding (8dp vertical, 12dp horizontal) — no Reanimated
-//    paddingBottom: 0 override and no overlapping skirt.
+//    authentic 329.13 padding (8dp vertical, 12dp horizontal), always applying
+//    the classic 329.13 round-buttons layout (or the Material You Expressive
+//    middle-ground squircle (+) layout when M3 Expressive's chat input is on).
 
 type Style = Record<string, unknown>
 
@@ -166,13 +167,11 @@ function DockedChatInputContainer(props: Props) {
 		},
 	]
 
-	const nextChildren = settings.classicButtons
-		? applyClassicButtons(props.children as ReactNode, {
-				fallbackBackground: fallbackPillBg,
-				forceOpaque: settings.opaqueBackground,
-				surfaces,
-			})
-		: props.children
+	const nextChildren = applyClassicButtons(props.children as ReactNode, {
+		fallbackBackground: fallbackPillBg,
+		forceOpaque: settings.opaqueBackground,
+		surfaces,
+	})
 
 	return createElement(
 		View,

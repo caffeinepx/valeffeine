@@ -28,12 +28,17 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.1.0)
+## Task 1. Chatbar Restore (v2.2.0)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
-**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) while staying compatible with other chatbar plugins.
+**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive compatibility.
+
+### 2.2.0, 2026-12-20, classic layout always on + Material You Expressive compatibility
+
+- Removed the `Classic round buttons` setting toggle (`state.ts`, `settings.tsx`, `dock.tsx`): the 329.13 layout (`40dp` round `+` and Send/Mic circles around the `40dp` input pill) is now always the default behavior, leaving only `Opaque bar on custom themes` in settings.
+- Added Material You Expressive (`dev.kmmiio99o.material-you-expressive@0.7.1`) chat input compatibility (`classic.ts`): inspected M3 Expressive's `beforeJSX(View)` patch, which replaces `floatingMainContents` with a custom composer component (`node`, `sendButton`, `sendIndex`, `backgroundColor`, `horizontalPadding`, `verticalPadding`, `contextContent`). When detected, `ExpressiveMiddleGroundRow` pulls the `+` add-media button out to the left in a Material 3 Expressive squircle (`borderRadius: 16`, dynamically synced to M3's exact measured composer height and fill color, replacing the actions slot with `null` to keep `sendIndex` intact) alongside M3's untouched composer pill and circular Send button inside our docked bar.
 
 ### 2.1.0, 2026-12-20, fix bar color, bottom clipping, and classic layout matching
 

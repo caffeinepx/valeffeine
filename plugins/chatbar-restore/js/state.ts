@@ -11,16 +11,11 @@ export type Props = Record<string, unknown> & {
 }
 
 export type Settings = {
-	// Default true: restore the 329.13 layout with 40dp round (+) and send/mic
-	// circles around a 40dp inner input pill. Turn off to keep Discord's inner
-	// pill untouched inside the docked bar.
-	classicButtons: boolean
 	// Strip alpha from the docked bar background on custom / wallpaper themes.
 	opaqueBackground: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-	classicButtons: true,
 	opaqueBackground: true,
 }
 
@@ -69,17 +64,9 @@ export function setStorage(storage: Storage | undefined) {
 export function readSettings(): Settings {
 	const cache = (found.storage?.cache ?? {}) as Partial<Settings>
 	return {
-		classicButtons: cache.classicButtons ?? DEFAULT_SETTINGS.classicButtons,
 		opaqueBackground:
 			cache.opaqueBackground ?? DEFAULT_SETTINGS.opaqueBackground,
 	}
-}
-
-function sameSettings(a: Settings, b: Settings) {
-	return (
-		a.classicButtons === b.classicButtons &&
-		a.opaqueBackground === b.opaqueBackground
-	)
 }
 
 export function useSettings(): Settings {
@@ -88,7 +75,9 @@ export function useSettings(): Settings {
 		let unsubStorage: (() => void) | undefined
 		const update = () => {
 			const next = readSettings()
-			setSettings(prev => (sameSettings(prev, next) ? prev : next))
+			setSettings(prev =>
+				prev.opaqueBackground === next.opaqueBackground ? prev : next,
+			)
 		}
 		const attach = () => {
 			unsubStorage?.()
