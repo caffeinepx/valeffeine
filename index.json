@@ -3,6 +3,29 @@
   "name": "valeffeine",
   "description": "Plugins for Valenced by Scarlett.",
   "plugins": {
+    "dev.caffeinepx.chatbar-restore": {
+      "name": "Chatbar Restore",
+      "description": "Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.",
+      "author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
+      "channels": {
+        "latest": "2.0.0"
+      },
+      "versions": {
+        "2.0.0": {
+          "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.chatbar-restore@2.0.0.zip",
+          "sha256": "e1ff0f50783e2532c5d1e98b2b5d7d6fac2ab11dd5338cf63cfbe031ad120396",
+          "size": 4428,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        }
+      }
+    },
     "dev.caffeinepx.no-you-bar": {
       "name": "NoYouBar",
       "description": "Removes Discord's You bar and restores the old bottom tabs: DMs and servers, Notifications, and Profile plus Settings.",
