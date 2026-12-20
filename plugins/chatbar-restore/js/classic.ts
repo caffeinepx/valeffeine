@@ -1,11 +1,19 @@
 import { Tokens } from '@valenced/discord/common/tokens'
-import { cloneElement, createElement, isValidElement, useState } from 'react'
+import { after } from '@valenced/patcher'
+import {
+	cloneElement,
+	createContext,
+	createElement,
+	isValidElement,
+	useContext,
+	useState,
+} from 'react'
 import { View } from 'react-native'
 import { flattenStyle, isVisibleColor, resolvePillColor } from './colors'
 import { found } from './state'
 import type { ReactElement, ReactNode } from 'react'
 import type { ThemeSurfaces } from './colors'
-import type { Props } from './state'
+import type { Logger, Props } from './state'
 
 // Classic 329.13 layout (always on):
 // - Stock 358.15 (+ Hide Chat Buttons, Silent Typing, chatbox avatars):
@@ -244,20 +252,58 @@ function pillStyle(bg: unknown): Style {
 	}
 }
 
+// Temporary workaround for Better Chat Buttons returning null inside
+// ChatInputSendButton (Valenced/valenced-community-plugins#97): instead of
+// wrapping <ChatInputSendButton /> in an outer 40dp View (which leaves an empty
+// circle behind when a plugin returns null), pass the circle fill via context
+// and wrap only non-null rendered output in patchSendButton().
+// Safe to remove once upstream #97 is fixed (see AGENTS.md / docs/DEVELOPMENT.md).
+const SendCircleContext = createContext<unknown>(undefined)
+
+export function patchSendButton(exports: unknown, logger: Logger) {
+	const memo = (
+		exports as
+			| { default?: { type?: (...args: unknown[]) => unknown } }
+			| undefined
+	)?.default
+	if (!memo || typeof memo.type !== 'function') return
+
+	found.sendButtonPatched = true
+	logger.log('Patched ChatInputSendButton via patcher.after')
+	const unpatch = after(
+		memo as { type: (...args: unknown[]) => unknown },
+		'type',
+		res => {
+			// Always call useContext unconditionally to satisfy Rules of Hooks.
+			const bg = useContext(SendCircleContext)
+			if (bg == null || res == null || typeof res === 'boolean') return res
+			return createElement(
+				View,
+				{ style: circleStyle(bg) as never },
+				res as ReactNode,
+			)
+		},
+	)
+	return () => {
+		found.sendButtonPatched = false
+		unpatch()
+	}
+}
+
 // Walk through plain View wrappers (such as Discord's padding wrapper or a
-// plugin's row wrapper like Chatbox Avatar's afterJSX row) and apply the
-// circle/squircle shell ONLY to the target button (ChatInputActions or
-// ChatInputSendButton), keeping any injected siblings (e.g. an avatar) outside
-// the shell as clean peers in the row.
+// plugin's row wrapper like Chatbox Avatar's afterJSX row) and apply wrapTarget
+// ONLY to the target button (ChatInputActions or ChatInputSendButton), keeping
+// any injected siblings (e.g. an avatar) outside as clean peers in the row.
 function wrapTargetInSlot(
 	node: ReactNode,
 	isTarget: (el: ReactElement<Props>) => boolean,
-	shell: Style,
+	wrapTarget: (el: ReactElement<Props>) => ReactElement,
+	inPlaceShell?: Style,
 ): ReactNode {
 	if (Array.isArray(node)) {
 		let changed = false
 		const out = node.map(child => {
-			const next = wrapTargetInSlot(child, isTarget, shell)
+			const next = wrapTargetInSlot(child, isTarget, wrapTarget, inPlaceShell)
 			if (next !== child) changed = true
 			return next
 		})
@@ -268,22 +314,27 @@ function wrapTargetInSlot(
 	const el = node as ReactElement<Props>
 
 	if (isTarget(el)) {
-		return createElement(
-			View,
-			{ key: el.key ?? undefined, style: shell as never },
-			el,
-		)
+		return wrapTarget(el)
 	}
 
 	if (el.type === View) {
 		const children = el.props.children
-		if (isValidElement(children) && isTarget(children as ReactElement<Props>)) {
+		if (
+			inPlaceShell &&
+			isValidElement(children) &&
+			isTarget(children as ReactElement<Props>)
+		) {
 			return cloneElement(el, {
-				style: [el.props.style, shell],
+				style: [el.props.style, inPlaceShell],
 			})
 		}
 
-		const nextChildren = wrapTargetInSlot(children, isTarget, shell)
+		const nextChildren = wrapTargetInSlot(
+			children,
+			isTarget,
+			wrapTarget,
+			inPlaceShell,
+		)
 		if (nextChildren === children) return el
 
 		const isMultiChild =
@@ -307,12 +358,33 @@ function wrapTargetInSlot(
 	return el
 }
 
+function wrapWithShell(shell: Style) {
+	return (el: ReactElement<Props>) =>
+		createElement(View, { key: el.key ?? undefined, style: shell as never }, el)
+}
+
 function styleActionsSlot(node: ReactNode, bg: unknown): ReactNode {
-	return wrapTargetInSlot(node, isActionsElement, circleStyle(bg))
+	const shell = circleStyle(bg)
+	return wrapTargetInSlot(node, isActionsElement, wrapWithShell(shell), shell)
 }
 
 function styleSendSlot(node: ReactNode, bg: unknown): ReactNode {
-	return wrapTargetInSlot(node, isSendButtonElement, circleStyle(bg))
+	if (found.sendButtonPatched && bg != null) {
+		return wrapTargetInSlot(node, isSendButtonElement, el =>
+			createElement(
+				SendCircleContext.Provider,
+				{ key: el.key ?? undefined, value: bg },
+				el,
+			),
+		)
+	}
+	const shell = circleStyle(bg)
+	return wrapTargetInSlot(
+		node,
+		isSendButtonElement,
+		wrapWithShell(shell),
+		shell,
+	)
 }
 
 function defaultExpressiveSize(verticalPadding: number): number {
@@ -397,10 +469,12 @@ function ExpressiveMiddleGroundRow({
 	)
 
 	const nextComposer = cloneElement(composer, { node: nextNode })
+	const addShell = buttonShellStyle(baseSize, EXPRESSIVE_SQUIRCLE_RADIUS, bg)
 	const addButton = wrapTargetInSlot(
 		actionsKid,
 		isActionsElement,
-		buttonShellStyle(baseSize, EXPRESSIVE_SQUIRCLE_RADIUS, bg),
+		wrapWithShell(addShell),
+		addShell,
 	)
 
 	return createElement(

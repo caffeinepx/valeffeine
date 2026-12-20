@@ -28,7 +28,7 @@ Bring back the old chat bar and the old bottom tabs.
 
 | Plugin | Version | What it does |
 | --- | --- | --- |
-| **Chatbar Restore** <br><sub>`dev.caffeinepx.chatbar-restore`</sub> | 2.3.0 | Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility. |
+| **Chatbar Restore** <br><sub>`dev.caffeinepx.chatbar-restore`</sub> | 2.3.1 | Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility. |
 | **NoYouBar** <br><sub>`dev.caffeinepx.no-you-bar`</sub> | 1.3.3 | Removes the You bar and restores the old bottom tabs: Home, Notifications, Profile and Settings. |
 
 Confirmed on a Pixel 9 with Valenced 352.6. Turning the plugin off puts Discord's current UI back.
@@ -91,7 +91,7 @@ Bump `version` in the changed `manifest.json`, then push to `main`. The release 
 - [Valenced plugin development](https://valenced.app/docs/plugin-development)
 - [`docs/STATUS.md`](docs/STATUS.md) for what's shipped
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for how each plugin was built
-- [`GROK.md`](GROK.md) for coding agents working in this repo
+- [`AGENTS.md`](AGENTS.md) for coding agents working in this repo
 
 ## License
 

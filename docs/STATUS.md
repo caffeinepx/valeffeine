@@ -2,13 +2,13 @@
 
 Living list of plugins in this repo. Update this file in the same change that adds, renames, or removes one.
 
-Last updated: 2026-12-20. Chatbar Restore 2.3.0: fixed slot wrapping (`wrapTargetInSlot`) so plugins that inject siblings around `ChatInputActions` or `ChatInputSendButton` via `afterJSX` (like Chatbox Avatar in `before_actions`, `after_actions`, or `near_send` positions) render cleanly alongside the `+` or Send circle/squircle instead of being merged inside it. NoYouBar 1.3.3: moved patches into `init()` and reduced bar re-renders. Specs are in `docs/DEVELOPMENT.md`.
+Last updated: 2026-12-20. Chatbar Restore 2.3.1: moved the 40dp Send circle onto `ChatInputSendButton`'s rendered output via `SendCircleContext` + `patchSendButton` so returning `null` (Better Chat Buttons, `Valenced/valenced-community-plugins#97`) collapses cleanly with no blank circle; renamed `GROK.md` to `AGENTS.md` and noted the workaround is safe to remove once upstream #97 is fixed. NoYouBar 1.3.3: moved patches into `init()` and reduced bar re-renders. Specs are in `docs/DEVELOPMENT.md`.
 
 ## Plugins
 
 | Folder | Id | Version | Status | What it does |
 | --- | --- | --- | --- | --- |
-| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.0 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility. |
+| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.1 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility. |
 | `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.3.3 | shipped | Task 2. Remove the You bar and bring back the old bottom tabs. |
 
 ## Themes

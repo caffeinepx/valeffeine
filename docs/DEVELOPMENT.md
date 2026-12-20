@@ -2,7 +2,7 @@
 
 This file is the queue. A session that is told "do task 1" implements only task 1. "Do task 2" implements only task 2. Do not start the other task, and do not invent a third plugin.
 
-Read `GROK.md` first. Host API docs: https://valenced.app/docs/plugin-development
+Read `AGENTS.md` first. Host API docs: https://valenced.app/docs/plugin-development
 
 Update the matching row in `docs/STATUS.md` when the task moves (`planned` to `in progress` to `shipped`). Leave a short note at the bottom of the task section: what you patched, which Discord build you checked, and what you could not verify on a device.
 
@@ -28,12 +28,18 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.3.0)
+## Task 1. Chatbar Restore (v2.3.1)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
 **Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility.
+
+### 2.3.1, 2026-12-20, avoid empty Send circle when another plugin returns null (temporary workaround)
+
+- Moved the `40dp` Send circle shell onto `ChatInputSendButton`'s non-null rendered output using `SendCircleContext` + `patchSendButton` (`after(ChatInputSendButton, 'type', ...)` installed in `init()`), instead of wrapping `<ChatInputSendButton />` in an outer `View`.
+- When Better Chat Buttons (`palmdevs.better-chat-buttons`) returns `null` from `ChatInputSendButton` (either before or after our `after` hook runs), no blank `40dp` circle is left behind and the input pill expands cleanly to the right edge until typing starts.
+- **Removable workaround:** This exists specifically because of `Valenced/valenced-community-plugins#97`. Once that bug is fixed upstream (if no longer needed for intentionally collapsed send buttons), this commit is unnecessary and `patchSendButton` / `SendCircleContext` / `found.sendButtonPatched` can be deleted cleanly.
 
 ### 2.3.0, 2026-12-20, preserve siblings injected around `+` and Send buttons
 

@@ -32,6 +32,7 @@ export const found: {
 	chatInputRightActions?: unknown
 	chatInputSendButton?: unknown
 	chatInputCharCounter?: unknown
+	sendButtonPatched?: boolean
 } = {}
 
 const moduleListeners = new Set<() => void>()

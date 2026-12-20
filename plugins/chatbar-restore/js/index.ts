@@ -1,4 +1,5 @@
 import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
+import { patchSendButton } from './classic'
 import {
 	hideScrimGradient,
 	patchChatInputRoot,
@@ -46,6 +47,7 @@ export default plugin({
 				found.chatInputRightActions = undefined
 				found.chatInputSendButton = undefined
 				found.chatInputCharCounter = undefined
+				found.sendButtonPatched = false
 			},
 			...CHAT_LIST_PATHS.map(path =>
 				getModuleWithImportedPath(path, exports => {
@@ -104,6 +106,8 @@ export default plugin({
 					found.chatInputSendButton = (
 						exports as { default?: unknown } | undefined
 					)?.default
+					const undo = patchSendButton(exports, logger)
+					if (undo) cleanup(undo)
 					foundModulesChanged()
 				},
 			),

@@ -1,4 +1,4 @@
-# GROK.md
+# AGENTS.md
 
 Instructions for coding agents working in this repo. Read this file, `docs/STATUS.md`, and `docs/DEVELOPMENT.md` at the start of a session before you add or change a plugin.
 
@@ -100,6 +100,10 @@ Bump `version` in the plugin's `manifest.json` before a push to `main` that shou
 Pages URL, once a release exists: `https://caffeinepx.github.io/valeffeine`.
 
 CI validate uses `pull_request_target` and will fail until the repo variable `ACKNOWLEDGE_PR_SECURITY_WARNING` is `true` and `READ_PACKAGES_TOKEN` is set. Say so if a PR build fails for that reason. Do not weaken the workflow to skip the check.
+
+## Temporary workarounds
+
+- **Chatbar Restore `SendCircleContext` + `patchSendButton` (`2.3.1`):** In `plugins/chatbar-restore/js/classic.ts` and `js/index.ts`, we patch `ChatInputSendButton.type` via `after()` and pass the circle background through `SendCircleContext` so the 40dp right circle disappears instead of rendering an empty dark circle when Better Chat Buttons (`palmdevs.better-chat-buttons`) returns `null` from `ChatInputSendButton`. This exists because of https://github.com/Valenced/valenced-community-plugins/issues/97. If that upstream bug is fixed (and no other reason remains to keep it), this workaround commit is useless and `patchSendButton` / `SendCircleContext` / `found.sendButtonPatched` can be safely removed, reverting `styleSendSlot` to a plain `wrapTargetInSlot` wrapper.
 
 ## Session bookkeeping
 
