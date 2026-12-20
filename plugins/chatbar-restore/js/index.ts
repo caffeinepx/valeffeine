@@ -6,18 +6,23 @@ import {
 	patchFloatingContainer,
 } from './dock'
 import SettingsComponent from './settings'
-import { DEFAULT_SETTINGS, found, setStorage } from './state'
+import {
+	DEFAULT_SETTINGS,
+	found,
+	foundModulesChanged,
+	setStorage,
+} from './state'
 import type { Storage } from './state'
 
 // Verified against the Hermes v98 bundle of Discord 358.15 Stable.
 // Notes are in docs/DEVELOPMENT.md, task 1.
 //
-// Clean v2.0.0 rewrite designed for compatibility with other chatbar plugins
-// (gift button removers, chatbox avatar plugins, etc.):
+// Compatible with other chatbar plugins (Hide Chat Buttons, Silent Typing,
+// Material You Design, chatbox avatar plugins):
 //   state.ts     settings shape, resolved component refs, storage hooks
-//   colors.ts    render-time alpha stripping and theme surface fallbacks
-//   dock.tsx     safe docked-bar foundation (Option A, zero row rewriting)
-//   classic.ts   opt-in 329.13 round buttons + inner pill (Option B)
+//   colors.ts    BACKGROUND_BASE_LOWER surface + render-time alpha stripping
+//   dock.tsx     docked full-width strip (no Reanimated paddingBottom override)
+//   classic.ts   329.13 40dp round (+) and send/mic circles + 40dp inner pill
 //   settings.tsx plugin settings page
 
 const CHAT_INPUT_BASE = 'modules/chat_input/native/'
@@ -37,6 +42,8 @@ export default plugin({
 		cleanup(
 			() => {
 				found.chatInputActions = undefined
+				found.chatInputNative = undefined
+				found.chatInputRightActions = undefined
 				found.chatInputSendButton = undefined
 				found.chatInputCharCounter = undefined
 			},
@@ -64,13 +71,31 @@ export default plugin({
 				const undo = patchChatInputRoot(exports, logger)
 				if (undo) cleanup(undo)
 			}),
-			// Component references used only when settings.classicButtons is enabled.
 			getModuleWithImportedPath(
 				`${CHAT_INPUT_BASE}action_buttons/ChatInputActions.tsx`,
 				exports => {
 					found.chatInputActions = (
 						exports as { default?: unknown } | undefined
 					)?.default
+					foundModulesChanged()
+				},
+			),
+			getModuleWithImportedPath(
+				`${CHAT_INPUT_BASE}ChatInputNativeComponent.tsx`,
+				exports => {
+					found.chatInputNative = (
+						exports as { default?: unknown } | undefined
+					)?.default
+					foundModulesChanged()
+				},
+			),
+			getModuleWithImportedPath(
+				`${CHAT_INPUT_BASE}action_buttons/ChatInputRightActions.tsx`,
+				exports => {
+					found.chatInputRightActions = (
+						exports as { default?: unknown } | undefined
+					)?.default
+					foundModulesChanged()
 				},
 			),
 			getModuleWithImportedPath(
@@ -79,6 +104,7 @@ export default plugin({
 					found.chatInputSendButton = (
 						exports as { default?: unknown } | undefined
 					)?.default
+					foundModulesChanged()
 				},
 			),
 			getModuleWithImportedPath(
@@ -87,6 +113,7 @@ export default plugin({
 					found.chatInputCharCounter = (
 						exports as { default?: unknown } | undefined
 					)?.default
+					foundModulesChanged()
 				},
 			),
 		)

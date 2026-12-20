@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 
-// Plugin-wide state: settings shape, resolved component references
-// (used only when classicButtons is enabled), and settings subscription hooks.
+// Plugin-wide state: settings shape, resolved component references,
+// module-arrival notifications, and settings subscription hooks.
 
 export type Logger = { log: (...args: unknown[]) => void }
 export type Props = Record<string, unknown> & {
@@ -11,17 +11,16 @@ export type Props = Record<string, unknown> & {
 }
 
 export type Settings = {
-	// Default false (Option A): keep Discord's inner pill and buttons untouched
-	// inside the docked full-width bar for maximum plugin compatibility.
-	// When true (Option B): also split the left actions and send/mic button into
-	// classic 329.13 round filled buttons around an inner input pill.
+	// Default true: restore the 329.13 layout with 40dp round (+) and send/mic
+	// circles around a 40dp inner input pill. Turn off to keep Discord's inner
+	// pill untouched inside the docked bar.
 	classicButtons: boolean
 	// Strip alpha from the docked bar background on custom / wallpaper themes.
 	opaqueBackground: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-	classicButtons: false,
+	classicButtons: true,
 	opaqueBackground: true,
 }
 
@@ -34,9 +33,31 @@ export type Storage = {
 export const found: {
 	storage?: Storage
 	chatInputActions?: unknown
+	chatInputNative?: unknown
+	chatInputRightActions?: unknown
 	chatInputSendButton?: unknown
 	chatInputCharCounter?: unknown
 } = {}
+
+const moduleListeners = new Set<() => void>()
+let moduleVersion = 0
+
+export function foundModulesChanged() {
+	moduleVersion++
+	for (const listener of moduleListeners) listener()
+}
+
+export function useFoundModules() {
+	const [, setVersion] = useState(moduleVersion)
+	useEffect(() => {
+		const listener = () => setVersion(moduleVersion)
+		moduleListeners.add(listener)
+		setVersion(prev => (prev === moduleVersion ? prev : moduleVersion))
+		return () => {
+			moduleListeners.delete(listener)
+		}
+	}, [])
+}
 
 const storageListeners = new Set<() => void>()
 

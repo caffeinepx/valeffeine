@@ -28,12 +28,20 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.0.0 rewrite)
+## Task 1. Chatbar Restore (v2.1.0)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
-**Description:** Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.
+**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) while staying compatible with other chatbar plugins.
+
+### 2.1.0, 2026-12-20, fix bar color, bottom clipping, and classic layout matching
+
+- Fixed bar surface color (`colors.ts`, `dock.tsx`): Discord 358.15 switched `styles.container` from `BACKGROUND_BASE_LOWER` to `BACKGROUND_BASE_LOW`, producing a lighter `#202024` band between the `#1a1a1e` chat list and `#1a1a1e` bottom gesture navbar. Explicitly resolve `BACKGROUND_BASE_LOWER` (with render-time `opaque()` when `opaqueBackground` is enabled) so chat, docked bar, and bottom navbar match seamlessly.
+- Fixed bottom clipping of the circles and input pill (`dock.tsx`): removed the `top: '100%'` safe-area skirt (which resolved 20 px too high on Android Yoga and painted over the bottom of the 40dp circles and pill) and rendered a plain `View` instead of `FloatingChatInputContainer`'s `Animated.View` so Reanimated's `useKeyboardOpenPaddingStyle()` (`paddingBottom: 0`) cannot override the symmetric `8dp` vertical padding (`12dp` horizontal padding to match 329.13).
+- Kept `FloatingChatInputContainer` props flat (`[DockedChatInputContainer, args[1], args[2]]`) so other plugins running `after(ChatInput)` still traverse `props.children` normally.
+- Enabled `classicButtons: true` by default and rewrote `classic.ts` to match by component identity (`ChatInputActions`, `ChatInputNativeComponent`, `ChatInputRightActions`, `ChatInputSendButton`, `ChatInputCharCounter` plus prop/name fallbacks) instead of brittle style-key checks. Supports both stock 358.15 (inline send button) and split-send plugins like Material You Design while keeping Hide Chat Buttons and Silent Typing intact.
+- Verified pixel geometry against Scarlett's 329.13 and 358.15 Pixel 9 screenshots (`40dp` circles, `40dp` pill, `8dp` gaps, `12dp` horizontal padding, `8dp` vertical padding). Ready for device verification on 358.15.
 
 ### 2.0.0, 2026-12-20, clean rewrite for Discord 358.15 Stable
 

@@ -4,7 +4,7 @@
 	"name": "Chatbar Restore",
 	"description": "Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.",
 	"author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"dependencies": {
 		"valenced.api": { "version": ">=1 <2" },
 		"discord": { "version": "*" }

@@ -2,9 +2,10 @@ import { Tokens } from '@valenced/discord/common/tokens'
 import { Design } from '@valenced/discord/design'
 import { StyleSheet } from 'react-native'
 
-// Render-time alpha stripping for docked bar surfaces on custom / wallpaper
-// themes. Tokens.default.colors.* are semantic token objects until resolved
-// by Design.createStyles, so alpha stripping always runs on flattened styles.
+// Render-time alpha stripping and theme surface resolution.
+// Tokens.default.colors.* are semantic token objects until resolved through
+// Design.createStyles, so color extraction and alpha stripping always run on
+// flattened styles inside render.
 
 function tokenColors(): Record<string, unknown> {
 	return (
@@ -42,6 +43,10 @@ export function opaque(color: unknown): string | undefined {
 	return trimmed
 }
 
+export function isVisibleColor(color: unknown): boolean {
+	return opaque(color) != null
+}
+
 export function flattenStyle(style: unknown): Record<string, unknown> | null {
 	if (style == null || style === false) return null
 	try {
@@ -54,7 +59,11 @@ export function flattenStyle(style: unknown): Record<string, unknown> | null {
 	}
 }
 
-const fallbackSheet = (colors = tokenColors()) => ({
+const themeSheet = (colors = tokenColors()) => ({
+	// 329.13 used BACKGROUND_BASE_LOWER for the docked bar so it matches both
+	// the chat background above and the system gesture navbar below seamlessly.
+	// 358.15 changed styles.container to BACKGROUND_BASE_LOW, which created a
+	// mismatched lighter strip between chat and the navbar.
 	lower: { backgroundColor: colors.BACKGROUND_BASE_LOWER },
 	low: { backgroundColor: colors.BACKGROUND_BASE_LOW },
 	floating: {
@@ -62,28 +71,53 @@ const fallbackSheet = (colors = tokenColors()) => ({
 			colors.MOBILE_FLOATINGBAR_BACKGROUND ?? colors.BACKGROUND_BASE_LOWER,
 	},
 	lowest: { backgroundColor: colors.BACKGROUND_BASE_LOWEST },
+	border: { borderColor: colors.BORDER_SUBTLE },
+	pill: {
+		backgroundColor:
+			colors.MOBILE_CHATINPUT_BACKGROUND_DEFAULT ?? colors.BACKGROUND_BASE_LOW,
+	},
 })
 
-type FallbackStyles = Record<keyof ReturnType<typeof fallbackSheet>, object>
+export type ThemeSurfaces = Record<keyof ReturnType<typeof themeSheet>, object>
 
-let useFallbackStylesHook: (() => FallbackStyles) | undefined
+let useThemeSurfacesHook: (() => ThemeSurfaces) | undefined
 
-export function useFallbackBackgrounds(): FallbackStyles {
-	useFallbackStylesHook ??= Design.createStyles(
-		fallbackSheet() as never,
-	) as () => FallbackStyles
-	return useFallbackStylesHook()
+export function useThemeSurfaces(): ThemeSurfaces {
+	useThemeSurfacesHook ??= Design.createStyles(
+		themeSheet() as never,
+	) as () => ThemeSurfaces
+	return useThemeSurfacesHook()
 }
 
-export function resolveOpaqueBarColor(
-	primaryBackground: unknown,
-	fallbacks: FallbackStyles,
-): string | undefined {
+export function resolveBarColor(
+	surfaces: ThemeSurfaces,
+	forceOpaque: boolean,
+): unknown {
+	const rawLower = flattenStyle(surfaces.lower)?.backgroundColor
+	if (!forceOpaque) {
+		return rawLower ?? flattenStyle(surfaces.low)?.backgroundColor
+	}
 	return (
-		opaque(primaryBackground) ??
-		opaque(flattenStyle(fallbacks.lower)?.backgroundColor) ??
-		opaque(flattenStyle(fallbacks.low)?.backgroundColor) ??
-		opaque(flattenStyle(fallbacks.floating)?.backgroundColor) ??
-		opaque(flattenStyle(fallbacks.lowest)?.backgroundColor)
+		opaque(rawLower) ??
+		opaque(flattenStyle(surfaces.low)?.backgroundColor) ??
+		opaque(flattenStyle(surfaces.floating)?.backgroundColor) ??
+		opaque(flattenStyle(surfaces.lowest)?.backgroundColor)
 	)
+}
+
+export function resolveBorderColor(surfaces: ThemeSurfaces): unknown {
+	return flattenStyle(surfaces.border)?.borderColor
+}
+
+export function resolvePillColor(
+	detected: unknown,
+	surfaces: ThemeSurfaces,
+	forceOpaque: boolean,
+): unknown {
+	const fallback =
+		flattenStyle(surfaces.pill)?.backgroundColor ??
+		flattenStyle(surfaces.low)?.backgroundColor
+	const candidate = isVisibleColor(detected) ? detected : fallback
+	if (!forceOpaque) return candidate
+	return opaque(candidate) ?? opaque(fallback) ?? candidate
 }

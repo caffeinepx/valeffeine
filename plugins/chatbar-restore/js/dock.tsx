@@ -1,4 +1,3 @@
-import { ReactNativeSafeAreaContext } from '@valenced/externals/react-native-safe-area-context'
 import { after } from '@valenced/patcher'
 import { beforeJSX, insteadJSX } from '@valenced/react/jsx-runtime'
 import { cloneElement, createElement, isValidElement } from 'react'
@@ -6,35 +5,37 @@ import { View } from 'react-native'
 import { applyClassicButtons } from './classic'
 import {
 	flattenStyle,
-	resolveOpaqueBarColor,
-	useFallbackBackgrounds,
+	resolveBarColor,
+	resolveBorderColor,
+	resolvePillColor,
+	useThemeSurfaces,
 } from './colors'
-import { useSettings } from './state'
+import { useFoundModules, useSettings } from './state'
 import type { ComponentType, ReactElement, ReactNode } from 'react'
 import type { Logger, Props } from './state'
 
-// Core docked-bar layer (Option A).
+// Core docked-bar layer.
 //
-// In Discord 358.15, ChatInput still constructs styles.container (the 329.13
-// docked strip: BACKGROUND_BASE_LOW, 1px BORDER_SUBTLE top border, PX_8
-// padding) and layers styles.floatingContainer on top of it to make it float.
+// In Discord 358.15:
+// - FloatingChatInputContainer renders <Animated.View style={[style, useKeyboardOpenPaddingStyle()]} onLayout={onLayout}>{children}</Animated.View>
+//   where useKeyboardOpenPaddingStyle() animates paddingBottom to 0 when the
+//   keyboard is closed, overriding static paddingBottom on the UI thread.
+// - ChatInput's styles.container switched from BACKGROUND_BASE_LOWER (329.13)
+//   to BACKGROUND_BASE_LOW, which mismatches both chat and the bottom navbar.
 //
 // Here we:
 // 1. Set floatingChatInputEnabled: false on ChatListNativeComponent so chat
 //    messages and typing indicators sit cleanly above the docked bar.
-// 2. Replace ChatInputScrimGradient with null via insteadJSX so no gradient
-//    scrim draws over chat messages.
+// 2. Replace ChatInputScrimGradient with null via insteadJSX.
 // 3. Strip floatingScrimOverlap and the absolute-fill scrim View on ChatInput's
-//    root element via @valenced/patcher after() (composing cleanly with any
-//    other plugin patching ChatInput).
-// 4. Intercept FloatingChatInputContainer via beforeJSX to drop
-//    floatingContainer, keep the docked bar opaque on custom themes, lock
-//    bottom padding to 8dp across keyboard transitions, and paint the bottom
-//    safe-area inset seamlessly under the gesture bar.
-//
-// When settings.classicButtons is false (the default), FloatingChatInputContainer
-// passes its children straight through untouched — zero tree rewriting inside
-// floatingInputBox or floatingMainContents.
+//    root element via @valenced/patcher after() (composing cleanly with other
+//    plugins patching ChatInput).
+// 4. Replace FloatingChatInputContainer via beforeJSX while keeping props
+//    (style, onLayout, children) flat on the element so other plugins running
+//    after(ChatInput) still see props.children normally. We render a plain View
+//    colored with BACKGROUND_BASE_LOWER, 1px BORDER_SUBTLE top border, and
+//    authentic 329.13 padding (8dp vertical, 12dp horizontal) — no Reanimated
+//    paddingBottom: 0 override and no overlapping skirt.
 
 type Style = Record<string, unknown>
 
@@ -132,100 +133,55 @@ function stripRootScrim(node: ReactNode): ReactNode {
 		: cloneElement(el, patch, nextChildren)
 }
 
-// Wrap FloatingChatInputContainer's returned Animated.View so our bottom
-// padding (8dp) and safe-area skirt sit cleanly after Discord's
-// useKeyboardOpenPaddingStyle() animated style.
-const wrappedContainers = new WeakMap<
-	ComponentType<Props>,
-	ComponentType<Props>
->()
-
-function getDockedContainerType(
-	original: ComponentType<Props>,
-): ComponentType<Props> {
-	const cached = wrappedContainers.get(original)
-	if (cached) return cached
-
-	const Wrapped = function FloatingChatInputContainerDocked(
-		props: Props & {
-			__barInsetBottom?: number
-			__barSkirtColor?: unknown
-		},
-	) {
-		const { __barInsetBottom, __barSkirtColor, ...rest } = props
-		const out = (original as (p: Props) => ReactNode)(rest)
-		if (!isValidElement(out)) return out
-
-		const el = out as ReactElement<Props>
-		const nextStyle = [el.props.style, { paddingBottom: 8 }]
-		const skirt =
-			__barInsetBottom && __barInsetBottom > 0 && __barSkirtColor != null
-				? createElement(View, {
-						key: 'chatbar-restore-skirt',
-						pointerEvents: 'none',
-						style: {
-							position: 'absolute',
-							left: 0,
-							right: 0,
-							top: '100%',
-							height: __barInsetBottom,
-							backgroundColor: __barSkirtColor,
-						} as never,
-					})
-				: null
-
-		if (!skirt) return cloneElement(el, { style: nextStyle })
-
-		const kids = el.props.children
-		const nextKids = Array.isArray(kids) ? [...kids, skirt] : [kids, skirt]
-		return cloneElement(el, { style: nextStyle }, ...nextKids)
-	}
-
-	wrappedContainers.set(original, Wrapped)
-	return Wrapped
-}
-
-function DockedChatInputContainer({
-	original,
-	props,
-}: {
-	original: ComponentType<Props>
-	props: Props
-}) {
-	const insets = ReactNativeSafeAreaContext?.useSafeAreaInsets?.()
+function DockedChatInputContainer(props: Props) {
+	useFoundModules()
 	const settings = useSettings()
-	const fallbacks = useFallbackBackgrounds()
+	const surfaces = useThemeSurfaces()
 
 	const entries = styleEntries(props.style)
-	let dockedStyle: unknown = props.style
-	let barColor: unknown
+	const kept = entries
+		? entries.filter(entry => !isFloatingContainer(flattenStyle(entry)))
+		: []
 
-	if (entries) {
-		const kept = entries.filter(
-			entry => !isFloatingContainer(flattenStyle(entry)),
-		)
-		const baseBackground = flattenStyle(kept)?.backgroundColor
-		barColor = settings.opaqueBackground
-			? (resolveOpaqueBarColor(baseBackground, fallbacks) ?? baseBackground)
-			: baseBackground
-		dockedStyle =
-			barColor != null ? [...kept, { backgroundColor: barColor }] : kept
-	}
+	const barColor = resolveBarColor(surfaces, settings.opaqueBackground)
+	const borderColor = resolveBorderColor(surfaces)
+	const fallbackPillBg = resolvePillColor(
+		undefined,
+		surfaces,
+		settings.opaqueBackground,
+	)
 
-	// Option A (default): pass props.children straight through untouched.
-	// Option B (opt-in): apply classic 329.13 separate circles + inner pill.
+	const dockedStyle: unknown[] = [
+		...kept,
+		{
+			position: 'relative',
+			borderTopWidth: 1,
+			borderRadius: 0,
+			paddingTop: 8,
+			paddingBottom: 8,
+			paddingHorizontal: 12,
+			overflow: 'visible',
+			...(barColor != null ? { backgroundColor: barColor } : null),
+			...(borderColor != null ? { borderColor } : null),
+		},
+	]
+
 	const nextChildren = settings.classicButtons
-		? applyClassicButtons(props.children as ReactNode)
+		? applyClassicButtons(props.children as ReactNode, {
+				fallbackBackground: fallbackPillBg,
+				forceOpaque: settings.opaqueBackground,
+				surfaces,
+			})
 		: props.children
 
-	const Docked = getDockedContainerType(original)
-	return createElement(Docked, {
-		...props,
-		style: dockedStyle,
-		children: nextChildren,
-		__barInsetBottom: insets?.bottom ?? 0,
-		__barSkirtColor: barColor,
-	})
+	return createElement(
+		View,
+		{
+			style: dockedStyle as never,
+			onLayout: props.onLayout as never,
+		},
+		nextChildren,
+	)
 }
 
 export function patchChatList(exports: unknown, logger: Logger) {
@@ -266,12 +222,9 @@ export function patchFloatingContainer(exports: unknown, logger: Logger) {
 	}
 	logger.log('Patched FloatingChatInputContainer')
 	return beforeJSX(original as ComponentType<Props>, args => {
-		const [, props, key] = args
-		return [
-			DockedChatInputContainer,
-			{ original: original as ComponentType<Props>, props },
-			key,
-		] as never
+		// Keep props flat (style, onLayout, children) on the element so other
+		// plugins patching ChatInput via after() can still traverse props.children.
+		return [DockedChatInputContainer, args[1], args[2]] as never
 	})
 }
 
