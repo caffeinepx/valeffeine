@@ -1,5 +1,9 @@
 import { Design } from '@valenced/discord/design'
 import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
+import {
+	getModuleDependencies,
+	isModuleInitialized,
+} from '@valenced/modules/metro'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { tokenColors, useFluxStoreValue } from './bar'
@@ -32,13 +36,50 @@ const DISMISS_TYPES_PATH =
 	'modules/dismissible_content/DismissibleContentTypes.tsx'
 const YOU_DECORATIONS_PATH =
 	'modules/main_tabs_v2/native/tabs/you/YouBannerDecorations.tsx'
+const SHOP_ENTRY_PATH =
+	'modules/collectibles/native/CollectiblesShopEntryButton.tsx'
 const YOU_TRACKING_PATH =
 	'modules/main_tabs_v2/native/tabs/you/tracking/Tracking.tsx'
 const PREMIUM_UTILS_PATH = 'utils/PremiumUtils.tsx'
 
 type HeaderIcon = ComponentType<{ size?: string; color?: unknown }>
 
+// Because NoYouBar replaces YouBannerDecorations before its body runs, Metro
+// never executes the inline lazy requires inside YouBannerDecorations or
+// CollectiblesShopEntryButton (QuestsIcon, ShopIcon, NitroWheelIcon,
+// useHasNewAdContent, QuestUtils.native, etc.). Warm their direct uninitialized
+// dependencies once before the first You header render so every button, badge,
+// and press handler works immediately after a cold start.
+let warmed = false
+
+function warmImporterDeps(path: string, budget: number) {
+	const foundMod = lookupModuleWithImportedPath(path) as
+		| [unknown, number]
+		| readonly []
+	const id = foundMod[1]
+	if (id === undefined) return
+	let remaining = budget
+	for (const dep of getModuleDependencies(id) ?? []) {
+		if (isModuleInitialized(dep)) continue
+		if (remaining-- <= 0) return
+		try {
+			__r(dep)
+		} catch {
+			// Skip any optional lazy chunk that throws on eager init.
+		}
+	}
+}
+
+function ensureYouHeaderModulesLoaded() {
+	if (warmed) return
+	warmed = true
+	warmImporterDeps(YOU_DECORATIONS_PATH, 45)
+	warmImporterDeps(SHOP_ENTRY_PATH, 30)
+}
+
 function headerIcon(name: string): HeaderIcon | undefined {
+	const onDesign = (Design as unknown as Record<string, unknown>)[name]
+	if (typeof onDesign === 'function') return onDesign as HeaderIcon
 	const [exports] = lookupModuleWithImportedPath(
 		`${ICON_BASE}${name}.tsx`,
 	) as unknown[]
@@ -369,6 +410,7 @@ export function YouTopRightHeader({
 	navigateToPremium,
 	navigateToShop,
 }: YouTopRightHeaderProps) {
+	ensureYouHeaderModulesLoaded()
 	const styles = useStyles()
 	const settings = useSettings()
 	useFoundModules()
