@@ -1,4 +1,4 @@
-import { found } from './state'
+import { found, triggerTabAnimation } from './state'
 import type { NavState, RootRef, Tab } from './state'
 
 // Back from any tab lands on Home, as it did with the old tabs, so a switch
@@ -84,8 +84,24 @@ function scheduleCleanup(screen: string) {
 }
 
 export function switchTab(target: Tab) {
+	triggerTabAnimation(target)
+
 	const ref = rootRef()
-	if (!ref || currentTab(ref) === target) return
+	if (!ref) return
+
+	const active = currentTab(ref)
+	// Classic 329.13 behavior: tapping You while already on You opens Settings.
+	if (active === 'profile' && target === 'profile') {
+		if (cleanupTimer) {
+			clearTimeout(cleanupTimer)
+			cleanupTimer = undefined
+		}
+		ref.navigate('settings')
+		scheduleCleanup('settings')
+		return
+	}
+
+	if (active === target) return
 	if (cleanupTimer) {
 		clearTimeout(cleanupTimer)
 		cleanupTimer = undefined

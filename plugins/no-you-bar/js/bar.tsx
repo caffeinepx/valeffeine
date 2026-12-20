@@ -9,77 +9,27 @@ import {
 } from '@valenced/modules/metro'
 import { memo, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import {
+	clipViewModule,
+	HomeTabIcon,
+	NotificationsTabIcon,
+	SettingsTabIcon,
+	YouTabIcon,
+} from './icons'
 import { switchTab } from './navigation'
 import { found, useFoundModules, useSettings } from './state'
-import type { ComponentType, ReactNode } from 'react'
-import type { Badge, Props, Tab } from './state'
+import type { ReactNode } from 'react'
+import type { Badge, Tab } from './state'
 
-// The bar itself: icons, styles, badges, and the TabBar component.
-
-const ICONS = 'design/components/Icon/native/redesign/generated/'
-export const AVATAR_PATH = 'design/void/Avatar/native/Avatar.tsx'
+// Re-export module-discovery helpers used by index.ts.
+export {
+	AVATAR_PATH,
+	hasCachedAvatar,
+	hasUncachedIconForPath,
+	ICON_PATHS,
+} from './icons'
 
 export const BAR_HEIGHT = 56
-// AvatarSizes.TABS_22: the size Discord kept for the old You tab.
-const TAB_AVATAR_SIZE = 'tabs22'
-
-type Icon = ComponentType<{ size?: string; color?: unknown }>
-
-// Icon modules load lazily. Only modules Discord has already run can be
-// found by path, so each slot takes the first one that is there. On a cold
-// start some of them may not have run yet when the bar first renders: the
-// bar is drawn anyway with an empty slot, and start() re-renders it as each
-// icon module arrives (ICON_PATHS + foundModulesChanged).
-const ICON_CHOICES = {
-	home: ['HomeIcon', 'ClydeIcon', 'ChatIcon'],
-	bell: ['BellIcon'],
-	user: ['UserCircleIcon', 'UserIcon'],
-	settings: ['SettingsIcon'],
-} as const
-
-export const ICON_PATHS = [...new Set(Object.values(ICON_CHOICES).flat())].map(
-	name => `${ICONS}${name}.tsx`,
-)
-
-const iconCache: Partial<Record<keyof typeof ICON_CHOICES, Icon>> = {}
-
-export function hasUncachedIconForPath(path: string): boolean {
-	for (const [slot, names] of Object.entries(ICON_CHOICES) as [
-		keyof typeof ICON_CHOICES,
-		readonly string[],
-	][]) {
-		if (iconCache[slot]) continue
-		if (names.some(name => `${ICONS}${name}.tsx` === path)) return true
-	}
-	return false
-}
-
-function icon(slot: keyof typeof ICON_CHOICES): Icon | undefined {
-	if (iconCache[slot]) return iconCache[slot]
-	for (const name of ICON_CHOICES[slot]) {
-		const [exports] = lookupModuleWithImportedPath(
-			`${ICONS}${name}.tsx`,
-		) as unknown[]
-		const fn = (exports as Record<string, unknown> | undefined)?.[name]
-		if (typeof fn === 'function') {
-			iconCache[slot] = fn as Icon
-			return iconCache[slot]
-		}
-	}
-}
-
-let avatarCache: ComponentType<Props> | undefined
-export function hasCachedAvatar(): boolean {
-	return avatarCache !== undefined
-}
-
-function avatarComponent(): ComponentType<Props> | undefined {
-	if (avatarCache) return avatarCache
-	const [exports] = lookupModuleWithImportedPath(AVATAR_PATH) as unknown[]
-	const fn = (exports as { default?: unknown } | undefined)?.default
-	if (fn) avatarCache = fn as ComponentType<Props>
-	return avatarCache
-}
 
 type FluxStore = {
 	addChangeListener?: (listener: () => void) => void
@@ -88,7 +38,7 @@ type FluxStore = {
 
 // Subscribe to a Flux store by name, handling both already-initialized stores
 // and stores that finish initializing after the bar first renders on cold start.
-function useFluxStoreValue<TStore extends FluxStore, TValue>(
+export function useFluxStoreValue<TStore extends FluxStore, TValue>(
 	name: string,
 	read: (store: TStore) => TValue,
 	fallback: TValue,
@@ -132,25 +82,44 @@ function useFluxStoreValue<TStore extends FluxStore, TValue>(
 }
 
 type UserStore = FluxStore & {
-	getCurrentUser?: () => unknown
+	getCurrentUser?: () => Record<string, unknown> | undefined
 }
 
-function readCurrentUser(store: UserStore): unknown {
+function readCurrentUser(store: UserStore) {
 	return store.getCurrentUser?.()
 }
 
-// The bar no longer re-renders with Discord's You bar, so it follows the
-// current user itself (new avatar, account switch). UserStore emits for
-// every user Discord loads; the state only changes when the current user
-// record does, so other emits cost a getter call.
+type SelfPresenceStore = FluxStore & {
+	getStatus?: () => string | undefined
+}
+
+function readSelfStatus(store: SelfPresenceStore) {
+	return store.getStatus?.()
+}
+
+type AccessibilityStore = FluxStore & {
+	useReducedMotion?: boolean
+}
+
+function readReducedMotion(store: AccessibilityStore) {
+	return Boolean(store.useReducedMotion)
+}
+
 function useCurrentUser() {
 	return useFluxStoreValue('UserStore', readCurrentUser, undefined)
 }
 
+function useSelfStatus() {
+	return useFluxStoreValue('SelfPresenceStore', readSelfStatus, undefined)
+}
+
+function useReducedMotion() {
+	return useFluxStoreValue('AccessibilityStore', readReducedMotion, false)
+}
+
 // Long press on You: the account sheet (online status, switch accounts,
 // theme), the same sheet Discord's You bar opens from its avatar, with the
-// same soft haptic. showYouAccountActionSheet is imported by the You bar
-// module, so it is loaded by the time this bar replaces it.
+// same soft haptic.
 const ACCOUNT_SHEET =
 	'modules/main_tabs_v2/native/tabs/you/utils/showYouAccountActionSheet.tsx'
 const HAPTIC_MODULES = [
@@ -174,8 +143,6 @@ function softHaptic() {
 
 type SheetModule = { showYouAccountActionSheet?: () => void }
 
-// Modules whose press handlers lazy-import the account sheet in stock
-// Discord. All of them are initialized once the You bar has rendered.
 const SHEET_IMPORTERS = [
 	'modules/main_tabs_v2/native/you_bar/YouBar.tsx',
 	'modules/main_tabs_v2/native/you_bar/YouBarUser.tsx',
@@ -187,10 +154,6 @@ const SHEET_IMPORTERS = [
 function sheetModule(): SheetModule | undefined {
 	const [exports] = lookupModuleWithImportedPath(ACCOUNT_SHEET) as SheetModule[]
 	if (exports) return exports
-	// Discord initializes showYouAccountActionSheet only from press handlers
-	// this bar replaced, so the module has no id yet. It is a lazy dependency
-	// of one of the modules above: require their few uninitialized
-	// dependencies until the path resolves.
 	let budget = 12
 	for (const path of SHEET_IMPORTERS) {
 		const importer = lookupModuleWithImportedPath(path) as
@@ -203,12 +166,12 @@ function sheetModule(): SheetModule | undefined {
 			try {
 				__r(dep)
 			} catch {
-				// A lazy chunk that failed to load; keep looking.
+				// Lazy chunk that failed to load; keep looking.
 			}
-			const [found] = lookupModuleWithImportedPath(
+			const [resolved] = lookupModuleWithImportedPath(
 				ACCOUNT_SHEET,
 			) as SheetModule[]
-			if (found) return found
+			if (resolved) return resolved
 		}
 	}
 }
@@ -221,20 +184,15 @@ function openAccountSheet() {
 }
 
 // The tokens module is an ES module; the token tables are on `default`.
-function tokenColors(): Record<string, unknown> {
+export function tokenColors(): Record<string, unknown> {
 	return (
 		(Tokens as { default?: { colors?: Record<string, unknown> } }).default
 			?.colors ?? {}
 	)
 }
 
-// Themes may give background tokens an alpha channel (or make them fully
-// transparent) so a wallpaper shows through. Tokens.default.colors.* are
-// semantic token objects until Design.createStyles resolves them at render
-// time, so alpha stripping must run on the resolved color string, not on the
-// raw token. Returns undefined for non-strings or zero-alpha / transparent
-// values so the caller can fall back to another solid theme surface token.
-function opaque(color: unknown): string | undefined {
+// Render-time alpha stripping for custom / wallpaper themes.
+export function opaque(color: unknown): string | undefined {
 	if (typeof color !== 'string') return undefined
 	const trimmed = color.trim()
 	if (!trimmed || trimmed.toLowerCase() === 'transparent') return undefined
@@ -297,11 +255,11 @@ const sheet = (colors = tokenColors()) => ({
 		height: BAR_HEIGHT,
 		alignItems: 'center',
 		justifyContent: 'center',
-		gap: 2,
+		gap: 3,
 	},
 	iconBox: {
+		width: 24,
 		height: 24,
-		minWidth: 24,
 		alignItems: 'center',
 		justifyContent: 'center',
 	},
@@ -315,7 +273,8 @@ const sheet = (colors = tokenColors()) => ({
 		borderRadius: 8,
 		alignItems: 'center',
 		justifyContent: 'center',
-		backgroundColor: colors.STATUS_DANGER,
+		backgroundColor:
+			colors.BACKGROUND_FEEDBACK_NOTIFICATION ?? colors.STATUS_DANGER,
 	},
 	dot: {
 		position: 'absolute',
@@ -324,14 +283,24 @@ const sheet = (colors = tokenColors()) => ({
 		width: 8,
 		height: 8,
 		borderRadius: 4,
-		backgroundColor: colors.STATUS_DANGER,
+		backgroundColor:
+			colors.BACKGROUND_FEEDBACK_NOTIFICATION ?? colors.STATUS_DANGER,
+	},
+	// 329.13 Home unread purple dot: 12x12 brand-colored circle at bottom-right
+	// of the 24dp icon (top: 12, left: 15), paired with a ClipView cutout.
+	homeUnreadDot: {
+		position: 'absolute',
+		top: 12,
+		left: 15,
+		width: 12,
+		height: 12,
+		borderRadius: 6,
+		backgroundColor: colors.BACKGROUND_BRAND,
 	},
 })
 
 type Styles = Record<keyof ReturnType<typeof sheet>, object>
 
-// Discord's design API is only there after init, so the sheet is built on
-// first render.
 let useStylesHook: (() => Styles) | undefined
 function useStyles(): Styles {
 	useStylesHook ??= Design.createStyles(sheet() as never) as () => Styles
@@ -347,52 +316,54 @@ type TabSpec = {
 
 // memo: the home bar is rendered from Discord's You bar, which re-renders
 // on every presence, activity, and voice update. The bar's own hooks
-// (settings, modules, badges, current user, theme) re-render it when
-// something it shows changes; nothing else needs to.
+// re-render it only when something it actually shows changes.
 export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 	const styles = useStyles()
 	const insets = ReactNativeSafeAreaContext?.useSafeAreaInsets?.()
 	const settings = useSettings()
-	// Re-render when a module (an icon, the badge hook) arrives after the
-	// first render.
 	useFoundModules()
 	const user = useCurrentUser()
+	const status = useSelfStatus()
+	const reduceMotion = useReducedMotion()
 
 	const colors = tokenColors()
 	const tint = (tab: Tab) =>
 		active === tab
-			? colors.INTERACTIVE_ICON_ACTIVE
-			: colors.INTERACTIVE_ICON_DEFAULT
-
-	// An icon whose module has not run yet leaves its slot empty until it
-	// does; the bar itself is always drawn, so the You bar never shows.
-	const Home = icon('home')
-	const Bell = icon('bell')
-	const Gear = icon('settings')
-	const Avatar = avatarComponent()
-	const UserIcon = icon('user')
-	let you: ReactNode = null
-	if (Avatar && user) you = <Avatar user={user} size={TAB_AVATAR_SIZE} />
-	else if (UserIcon) you = <UserIcon size="md" color={tint('profile')} />
+			? (colors.ICON_STRONG ?? colors.INTERACTIVE_ICON_ACTIVE)
+			: (colors.ICON_MUTED ?? colors.INTERACTIVE_ICON_DEFAULT)
 
 	const tabs: TabSpec[] = [
 		{
 			tab: 'home',
 			label: 'Home',
-			glyph: Home ? <Home size="md" color={tint('home')} /> : null,
+			glyph: <HomeTabIcon color={tint('home')} />,
 			badge: 'home',
 		},
 		{
 			tab: 'notifications',
 			label: 'Notifications',
-			glyph: Bell ? <Bell size="md" color={tint('notifications')} /> : null,
+			glyph: <NotificationsTabIcon color={tint('notifications')} />,
 			badge: 'notifications',
 		},
-		{ tab: 'profile', label: 'You', glyph: you },
+		{
+			tab: 'profile',
+			label: 'You',
+			glyph: (
+				<YouTabIcon
+					user={user}
+					status={status}
+					color={tint('profile')}
+					selected={active === 'profile'}
+					reduceMotion={reduceMotion}
+				/>
+			),
+		},
 		{
 			tab: 'settings',
 			label: 'Settings',
-			glyph: Gear ? <Gear size="md" color={tint('settings')} /> : null,
+			glyph: (
+				<SettingsTabIcon color={tint('settings')} reduceMotion={reduceMotion} />
+			),
 		},
 	]
 
@@ -419,6 +390,7 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 						spec={spec}
 						selected={active === spec.tab}
 						showLabel={settings.showLabels}
+						barBackground={barBackground}
 					/>
 				))}
 		</View>
@@ -437,24 +409,14 @@ function TabButton({
 	spec,
 	selected,
 	showLabel,
+	barBackground,
 }: {
 	styles: Styles
 	spec: TabSpec
 	selected: boolean
 	showLabel: boolean
+	barBackground: string | undefined
 }) {
-	let marker: ReactNode = null
-	if (spec.badge === 'notifications')
-		// Use Discord's hook once its module loads, and read the same stores
-		// directly on cold start before YouBarNotificationsButton or
-		// Notifications has initialized useNotificationsTabBadge.tsx.
-		marker = found.badge ? (
-			<NotificationsBadgeLive styles={styles} />
-		) : (
-			<NotificationsBadgeStore styles={styles} />
-		)
-	else if (spec.badge === 'home') marker = <MentionsBadge styles={styles} />
-
 	return (
 		<Pressable
 			style={styles.tab}
@@ -464,13 +426,31 @@ function TabButton({
 			accessibilityLabel={spec.label}
 			accessibilityState={{ selected }}
 		>
-			<View style={styles.iconBox}>
-				{spec.glyph}
-				{marker}
-			</View>
+			{spec.badge === 'home' ? (
+				<HomeIconWithUnread
+					styles={styles}
+					glyph={spec.glyph}
+					barBackground={barBackground}
+				/>
+			) : (
+				<View style={styles.iconBox}>
+					{spec.glyph}
+					{spec.badge === 'notifications' ? (
+						found.badge ? (
+							<NotificationsBadgeLive styles={styles} />
+						) : (
+							<NotificationsBadgeStore styles={styles} />
+						)
+					) : null}
+				</View>
+			)}
 			{showLabel ? (
+				// 358.15 uses Mana typography (`footnote/medium`, 10dp); @valenced/types
+				// still lists pre-Mana `text-*` names.
 				<Design.Text
-					variant="text-xxs/medium"
+					variant={'footnote/medium' as never}
+					lineClamp={1}
+					maxFontSizeMultiplier={2}
 					color={
 						selected ? 'interactive-text-active' : 'interactive-text-default'
 					}
@@ -482,22 +462,96 @@ function TabButton({
 	)
 }
 
-// Stock YouBarNotificationsButton (358.15) combines two sources:
-// 1. useNotificationsTabBadge(): counts NotificationCenterStore.localItems
-//    whose type is one of the three NotificationCenterLocalItems below.
-// 2. SavedMessagesStore.getOverdueMessageReminderCount(): shows a red dot when
-//    there are overdue message reminders and the numeric badge is 0.
+// ---------------------------------------------------------------------------
+// Home tab unread purple dot (only purple dot — mention counts go on
+// Notifications tab).
+// ---------------------------------------------------------------------------
+
+type GuildReadStateStore = FluxStore & {
+	hasAnyUnread?: () => boolean
+	getTotalMentionCount?: (excludePrivate?: boolean) => number
+}
+
+function readHasAnyUnread(store: GuildReadStateStore): boolean {
+	return (
+		Boolean(store.hasAnyUnread?.()) || (store.getTotalMentionCount?.() ?? 0) > 0
+	)
+}
+
+function readTotalMentions(store: GuildReadStateStore): number {
+	return store.getTotalMentionCount?.() ?? 0
+}
+
+function HomeIconWithUnread({
+	styles,
+	glyph,
+	barBackground,
+}: {
+	styles: Styles
+	glyph: ReactNode
+	barBackground: string | undefined
+}) {
+	const hasUnread = useFluxStoreValue(
+		'GuildReadStateStore',
+		readHasAnyUnread,
+		false,
+	)
+
+	if (!hasUnread) {
+		return <View style={styles.iconBox}>{glyph}</View>
+	}
+
+	const clipMod = clipViewModule()
+	const ClipView = clipMod?.default
+	const circleShape = clipMod?.CutoutShape?.Circle ?? 'circle'
+
+	// Prefer native ClipView transparent cutout (exact 329.13 geometry: 18dp
+	// cutout circle centered on the 12dp bottom-right dot) so the cutout works
+	// cleanly even on custom wallpaper themes. Fall back to a matching border
+	// if ClipView has not initialized yet.
+	if (ClipView) {
+		return (
+			<View style={styles.iconBox}>
+				<ClipView cutouts={[{ shape: circleShape, x: 12, y: 9, size: 18 }]}>
+					{glyph}
+				</ClipView>
+				<View style={styles.homeUnreadDot} />
+			</View>
+		)
+	}
+
+	return (
+		<View style={styles.iconBox}>
+			{glyph}
+			<View
+				style={[
+					styles.homeUnreadDot,
+					barBackground ? { borderWidth: 2, borderColor: barBackground } : null,
+				]}
+			/>
+		</View>
+	)
+}
+
+// ---------------------------------------------------------------------------
+// Notifications tab red badge: combines local notifications (friend requests /
+// updates) + unread mention count across servers & DMs, with a red dot for
+// overdue saved-message reminders when the count is 0.
+// ---------------------------------------------------------------------------
+
 const BADGED_LOCAL_NOTIFICATION_TYPES = new Set([
 	'INCOMING_FRIEND_REQUESTS',
 	'INCOMING_GAME_FRIEND_REQUESTS',
 	'MOBILE_NATIVE_UPDATE_AVAILABLE',
 ])
 
-type NotificationCenterStore = FluxStore & {
+type NotificationCenterItemsStore = FluxStore & {
 	localItems?: readonly { type?: string }[]
 }
 
-function readLocalNotificationsCount(store: NotificationCenterStore): number {
+function readLocalNotificationsCount(
+	store: NotificationCenterItemsStore,
+): number {
 	const items = store.localItems
 	if (!Array.isArray(items)) return 0
 	let count = 0
@@ -519,58 +573,38 @@ function useOverdueReminderCount(): number {
 	return useFluxStoreValue('SavedMessagesStore', readOverdueReminderCount, 0)
 }
 
+function useMentionCount(): number {
+	return useFluxStoreValue('GuildReadStateStore', readTotalMentions, 0)
+}
+
 const NO_BADGE = (): Badge => ({})
 
-// Discord's badge hook lives in its own component, so whatever hooks it runs
-// inside can never shift the hook order of the bar. The hook is captured once
-// per mounted instance (never swapped while mounted, so React's hook order
-// holds).
 function NotificationsBadgeLive({ styles }: { styles: Styles }) {
 	const [useBadge] = useState(() => found.badge ?? NO_BADGE)
 	const badge: Badge = useBadge()
+	const mentions = useMentionCount()
 	const overdueCount = useOverdueReminderCount()
-	return badgeView(
-		styles,
-		badge?.value ?? 0,
-		Boolean(badge?.showDot) || overdueCount > 0,
-	)
+	const total = (badge?.value ?? 0) + mentions
+	return badgeView(styles, total, Boolean(badge?.showDot) || overdueCount > 0)
 }
 
-// Cold-start path: NoYouBar drops YouBarThemed's children, so
-// YouBarNotificationsButton never mounts to initialize
-// useNotificationsTabBadge.tsx. Read the same stores directly until it loads.
+// Cold-start path before useNotificationsTabBadge.tsx initializes.
 function NotificationsBadgeStore({ styles }: { styles: Styles }) {
-	const count = useFluxStoreValue(
-		'NotificationCenterStore',
+	const localCount = useFluxStoreValue(
+		'NotificationCenterItemsStore',
 		readLocalNotificationsCount,
 		0,
 	)
+	const mentions = useMentionCount()
 	const overdueCount = useOverdueReminderCount()
-	return badgeView(styles, count, overdueCount > 0)
-}
-
-// Home: mentions across servers and DMs, like the old home tab and the red
-// counts on the server rail. GuildReadStateStore.getTotalMentionCount() sums
-// every guild plus the DM bucket (passing `true` would leave DMs out). Numeric
-// badge only when there are mentions; no dot for generic unread messages.
-type MentionStore = FluxStore & {
-	getTotalMentionCount?: (excludePrivate?: boolean) => number
-}
-
-function readTotalMentions(store: MentionStore): number {
-	return store.getTotalMentionCount?.() ?? 0
-}
-
-function MentionsBadge({ styles }: { styles: Styles }) {
-	const count = useFluxStoreValue('GuildReadStateStore', readTotalMentions, 0)
-	return badgeView(styles, count)
+	return badgeView(styles, localCount + mentions, overdueCount > 0)
 }
 
 function badgeView(styles: Styles, count: number, showDot?: boolean) {
 	if (count > 0)
 		return (
 			<View style={styles.badge}>
-				<Design.Text variant="text-xxs/bold" color="white">
+				<Design.Text variant={'footnote/semibold' as never} color="white">
 					{count > 99 ? '99+' : String(count)}
 				</Design.Text>
 			</View>

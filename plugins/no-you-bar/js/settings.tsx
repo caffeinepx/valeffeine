@@ -56,7 +56,7 @@ export default function SettingsComponent() {
 				{tabRow(
 					'settings',
 					'Settings',
-					'When off, Settings goes back in the menu on the You tab. Needs You on to turn off.',
+					'When off, Settings appears in the top-right header on the You tab. Needs You on to turn off.',
 				)}
 			</Design.TableRowGroup>
 		</Page>

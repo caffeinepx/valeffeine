@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-// Plugin-wide state: the settings shape, the modules found at start, and the
-// hooks that read them. Everything else imports from here, never the reverse.
+// Plugin-wide state: the settings shape, the modules found at init, tab-press
+// animation pulses, and the hooks that read them.
 
 export type Logger = { log: (...args: unknown[]) => void }
 export type Props = Record<string, unknown>
@@ -45,7 +45,7 @@ export type RootRef = {
 	navigate: (name: string, params?: unknown) => void
 }
 
-// Filled in by start(), emptied again on cleanup.
+// Filled in by init() / start(), emptied again on cleanup.
 export const found: {
 	root?: () => RootRef | undefined
 	badge?: () => Badge
@@ -54,9 +54,7 @@ export const found: {
 
 // Discord's modules can finish loading after the bar has already rendered.
 // init() calls foundModulesChanged() when a needed module arrives; a bar that
-// already rendered without it re-renders and picks it up. Tracking a monotonic
-// version avoids an unnecessary second render on mount when nothing arrived
-// between the initial render and the effect subscription.
+// already rendered without it re-renders and picks it up.
 const moduleListeners = new Set<() => void>()
 let moduleVersion = 0
 
@@ -70,12 +68,63 @@ export function useFoundModules() {
 	useEffect(() => {
 		const listener = () => setVersion(moduleVersion)
 		moduleListeners.add(listener)
-		// Only triggers a re-render if a module arrived between render and effect.
 		setVersion(prev => (prev === moduleVersion ? prev : moduleVersion))
 		return () => {
 			moduleListeners.delete(listener)
 		}
 	}, [])
+}
+
+// Per-tab animation pulse counter so tapping a tab plays its Lottie / spring
+// animation both on the current screen (re-tapping active tab) and on an
+// incoming screen's newly mounted TabBar (switching tabs).
+const TAB_PULSE_WINDOW_MS = 600
+const tabPressSeq: Record<Tab, number> = {
+	home: 0,
+	notifications: 0,
+	profile: 0,
+	settings: 0,
+}
+const tabPressTime: Record<Tab, number> = {
+	home: 0,
+	notifications: 0,
+	profile: 0,
+	settings: 0,
+}
+const tabPressListeners = new Set<(tab: Tab, seq: number) => void>()
+
+export function triggerTabAnimation(tab: Tab) {
+	const next = ++tabPressSeq[tab]
+	tabPressTime[tab] = Date.now()
+	for (const listener of tabPressListeners) listener(tab, next)
+}
+
+export function useTabPressEffect(tab: Tab, play: () => void) {
+	const playRef = useRef(play)
+	playRef.current = play
+	const lastPlayedRef = useRef(0)
+
+	useEffect(() => {
+		// If this TabBar mounted right after the user tapped `tab`, play once.
+		const seq = tabPressSeq[tab]
+		if (
+			seq > lastPlayedRef.current &&
+			Date.now() - tabPressTime[tab] <= TAB_PULSE_WINDOW_MS
+		) {
+			lastPlayedRef.current = seq
+			playRef.current()
+		}
+
+		const listener = (pressed: Tab, nextSeq: number) => {
+			if (pressed !== tab || nextSeq <= lastPlayedRef.current) return
+			lastPlayedRef.current = nextSeq
+			playRef.current()
+		}
+		tabPressListeners.add(listener)
+		return () => {
+			tabPressListeners.delete(listener)
+		}
+	}, [tab])
 }
 
 const storageListeners = new Set<() => void>()
@@ -95,9 +144,6 @@ function sameSettings(a: Settings, b: Settings) {
 	)
 }
 
-// Plain state + subscribe, so the hooks here are the same on every render
-// whether or not the storage has finished loading. Missing keys (older
-// storage files) fall back to the defaults.
 export function readSettings(): Settings {
 	const cache = (found.storage?.cache ?? {}) as Partial<Settings>
 	return {

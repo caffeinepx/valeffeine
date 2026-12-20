@@ -8,6 +8,7 @@ import { createElement, isValidElement, useLayoutEffect } from 'react'
 import { View } from 'react-native'
 import { BAR_HEIGHT, TabBar } from './bar'
 import { fullScreenSettings, tabEnabled, useSettings } from './state'
+import { YouTopRightHeader } from './youHeader'
 import type { ComponentType, ReactElement } from 'react'
 import type { Logger, Props, Tab } from './state'
 
@@ -144,9 +145,13 @@ function dropBackButton(out: unknown) {
 	})
 }
 
-// You: UnconnectedYouScreen draws a BackButton (the X) over the banner, and
-// YouBannerDecorations draws the Quests / Shop / Nitro / Settings menu.
-// Settings has its own tab now, so its button goes.
+// You: UnconnectedYouScreen draws a BackButton (the X) over the banner (which
+// carries `paddingTop` already adjusted for profile frame `overflowTop`), an
+// Animated.ScrollView with extra bottom padding for the floating pill, and
+// YouBannerDecorations (the new bottom floating Quests/Shop/Nitro/Settings
+// pill). We drop BackButton, trim the floating pill's extra bottom scroll
+// padding, and replace YouBannerDecorations with our classic 329.13 top-right
+// header row positioned cleanly below any profile frame.
 function editYou(out: unknown) {
 	return rewrite(out, el =>
 		typeName(el.type) === 'UnconnectedYouScreen'
@@ -155,22 +160,60 @@ function editYou(out: unknown) {
 	)
 }
 
+function findBackButtonTopPadding(node: unknown): number {
+	if (Array.isArray(node)) {
+		for (const child of node) {
+			const hit = findBackButtonTopPadding(child)
+			if (hit >= 0) return hit
+		}
+		return -1
+	}
+	if (!isValidElement(node)) return -1
+	const el = node as ReactElement<Props>
+	if (
+		typeName(el.type) === 'BackButton' &&
+		typeof el.props.paddingTop === 'number'
+	) {
+		return el.props.paddingTop
+	}
+	return findBackButtonTopPadding(el.props.children)
+}
+
 function editYouInner(out: unknown) {
+	const detectedTop = findBackButtonTopPadding(out)
+	const topPadding = detectedTop >= 0 ? detectedTop : 12
+
 	return rewrite(out, el => {
 		const name = typeName(el.type)
 		if (name === 'BackButton') return null
-		// paddingBottom is the safe-area inset; the tab bar already covers it.
-		if (name === 'YouBannerDecorations')
-			return swapType(el, dropSettingsButton, { paddingBottom: 0 })
+		if (name === 'YouBannerDecorations') {
+			return createElement(YouTopRightHeader, {
+				key: el.key ?? 'no-you-bar-you-header',
+				...(el.props as Props),
+				topPadding,
+			})
+		}
+		// Trim the extra bottom scroll padding reserved for the removed floating
+		// nav pill on UnconnectedYouScreen's ScrollView.
+		const contentStyle = el.props.contentContainerStyle as
+			| { paddingBottom?: unknown }
+			| undefined
+		if (
+			contentStyle &&
+			typeof contentStyle === 'object' &&
+			typeof contentStyle.paddingBottom === 'number' &&
+			contentStyle.paddingBottom > 48 &&
+			'onScroll' in el.props
+		) {
+			return {
+				...el,
+				props: {
+					...el.props,
+					contentContainerStyle: { ...contentStyle, paddingBottom: 16 },
+				},
+			}
+		}
 	})
-}
-
-function dropSettingsButton(out: unknown) {
-	return rewrite(out, el =>
-		el.props.testID === 'you_tab_settings_button' && tabEnabled('settings')
-			? null
-			: undefined,
-	)
 }
 
 // Settings: SettingsNavigator is a native stack whose first screen,

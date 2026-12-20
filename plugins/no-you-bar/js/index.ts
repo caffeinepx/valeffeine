@@ -15,6 +15,7 @@ import {
 	foundModulesChanged,
 	setStorage,
 } from './state'
+import { YOU_HEADER_ICON_PATHS } from './youHeader'
 import type { Badge, RootRef, Storage } from './state'
 
 // Verified against the Hermes bundle of Discord 358.15 Stable (originally read
@@ -83,6 +84,11 @@ export default plugin({
 			...ICON_PATHS.map(path =>
 				getModuleWithImportedPath(path, () => {
 					if (hasUncachedIconForPath(path)) foundModulesChanged()
+				}),
+			),
+			...YOU_HEADER_ICON_PATHS.map(path =>
+				getModuleWithImportedPath(path, () => {
+					foundModulesChanged()
 				}),
 			),
 			getModuleWithImportedPath(AVATAR_PATH, () => {
