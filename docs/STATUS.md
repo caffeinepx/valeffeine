@@ -2,13 +2,13 @@
 
 Living list of plugins in this repo. Update this file in the same change that adds, renames, or removes one.
 
-Last updated: 2026-12-20. Chatbar Restore 2.3.5: made the Editing/Replying/Scheduled Message bar (`ChatInputContextBar`) full-width edge-to-edge with consistent bar background and divider colors across default Discord themes, custom wallpaper themes, and Nitro gradient themes, with proper 8dp spacing above the input row. NoYouBar 1.4.5: moved `YouTopRightHeader` into `BackButton`'s slot inside `UnconnectedYouScreen`'s `ScrollView` banner so the top-right buttons scroll away with the banner like 329.13. Specs are in `docs/DEVELOPMENT.md`.
+Last updated: 2026-12-20. Chatbar Restore 2.3.6: fixed the active blue Send button getting clipped flat on the left/right edges (resized `ChatInputSendButton` + inner `ChatInputActionButton` to an exact 40x40 circle), fixed `AutoHideCircleSlot` staying stuck collapsed when toggling `+` back on in `mlemception.chatbuttons`, and evened out icon spacing inside the input pill (`gap: 8`, `paddingRight: 8`). NoYouBar 1.4.5: moved `YouTopRightHeader` into `BackButton`'s slot inside `UnconnectedYouScreen`'s `ScrollView` banner so the top-right buttons scroll away with the banner like 329.13. Specs are in `docs/DEVELOPMENT.md`.
 
 ## Plugins
 
 | Folder | Id | Version | Status | What it does |
 | --- | --- | --- | --- | --- |
-| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.5 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, full-width edit/reply bar, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility. |
+| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.6 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, full-width edit/reply bar, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility. |
 | `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.4.5 | shipped | Task 2. Remove the You bar and restore the classic 329.13 bottom tabs, animated icons, Nitro gradient and You profile themes, avatar status/decoration, and top-right You header. |
 
 ## Themes

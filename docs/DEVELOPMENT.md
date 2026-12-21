@@ -28,12 +28,18 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.3.5)
+## Task 1. Chatbar Restore (v2.3.6)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
 **Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, full-width edit/reply bar, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility.
+
+### 2.3.6, 2026-12-20, fix clipped active Send circle, `+` re-show in Chat Buttons, and pill icon spacing
+
+- **Round active Send button (`classic.ts`, `index.ts`):** Discord 358.15 sizes `ChatInputSendButton` and its inner `ChatInputActionButton` to a wider horizontal pill (`CHAT_INPUT_SEND_BUTTON_WIDTH` > 40dp), so our `40dp` `overflow: 'hidden'` circle sliced the left and right edges flat when typing. Normalized `ChatInputSendButton`'s container to `40x40` inside `patchSendButton` and added `patchActionButton` (`before(ChatInputActionButton.default, 'type', ...)` gated on `SendCircleContext`) so the active blue Send button renders as an exact `40dp` circle (`borderRadius: 20`).
+- **Fix `+` staying collapsed when toggled back on (`classic.ts`):** In `AutoHideCircleSlot`, once collapsed (`width: 0, height: 0`), the outer `0x0` container constrained the inner measuring view to `width: 0`, so toggling `+` back on in `mlemception.chatbuttons` never fired `onLayout` with `width > 4` and left `+` overflowing below the pill. The inner measuring view now switches to `position: 'absolute'` while collapsed (with `opacity: 0, pointerEvents: 'none'` on the outer `0x0` shell) so re-enabling `+` immediately measures its intrinsic width and restores the `40dp` circle.
+- **Even pill icon spacing (`classic.ts`):** Added `gap: 8` and `paddingRight: 8` to `pillStyle` (matching Discord's `CHAT_INPUT_FLOATING_CONTENT_GAP`) so injected buttons like Chat Buttons' menu icon space evenly alongside Silent Typing and the emoji button inside the pill.
 
 ### 2.3.5, 2026-12-20, full-width docked Editing/Replying bar with consistent theme and gradient colors
 

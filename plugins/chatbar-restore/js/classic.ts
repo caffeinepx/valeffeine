@@ -1,5 +1,5 @@
 import { Tokens } from '@valenced/discord/common/tokens'
-import { after } from '@valenced/patcher'
+import { after, before } from '@valenced/patcher'
 import {
 	cloneElement,
 	createContext,
@@ -279,9 +279,10 @@ function pillStyle(bg: unknown): Style {
 		borderRadius: CLASSIC.pillRadius,
 		borderWidth: 0,
 		paddingLeft: 12,
-		paddingRight: 4,
+		paddingRight: 8,
 		paddingVertical: 0,
 		marginHorizontal: 0,
+		gap: 8,
 		minHeight: CLASSIC.buttonSize,
 		...(bg != null ? { backgroundColor: bg } : null),
 	}
@@ -294,6 +295,14 @@ function pillStyle(bg: unknown): Style {
 // and wrap only non-null rendered output in patchSendButton().
 // Safe to remove once upstream #97 is fixed (see AGENTS.md / docs/DEVELOPMENT.md).
 const SendCircleContext = createContext<unknown>(undefined)
+
+const ROUND_SEND_STYLE: Style = {
+	width: CLASSIC.buttonSize,
+	height: CLASSIC.buttonSize,
+	minWidth: CLASSIC.buttonSize,
+	minHeight: CLASSIC.buttonSize,
+	borderRadius: CLASSIC.buttonSize / 2,
+}
 
 export function patchSendButton(exports: unknown, logger: Logger) {
 	const memo = (
@@ -312,10 +321,27 @@ export function patchSendButton(exports: unknown, logger: Logger) {
 			// Always call useContext unconditionally to satisfy Rules of Hooks.
 			const bg = useContext(SendCircleContext)
 			if (bg == null || res == null || typeof res === 'boolean') return res
+			// Normalize ChatInputSendButton's outer container to 40x40 so Discord
+			// 358.15's wider floating send pill (CHAT_INPUT_SEND_BUTTON_WIDTH) is
+			// centered cleanly inside our 40dp round circle instead of getting
+			// clipped on the left and right edges.
+			const sized = isValidElement(res)
+				? cloneElement(res as ReactElement<Props>, {
+						style: [
+							(res as ReactElement<Props>).props.style,
+							{
+								width: CLASSIC.buttonSize,
+								height: CLASSIC.buttonSize,
+								alignItems: 'center',
+								justifyContent: 'center',
+							},
+						],
+					})
+				: res
 			return createElement(
 				View,
 				{ style: circleStyle(bg) as never },
-				res as ReactNode,
+				sized as ReactNode,
 			)
 		},
 	)
@@ -323,6 +349,40 @@ export function patchSendButton(exports: unknown, logger: Logger) {
 		found.sendButtonPatched = false
 		unpatch()
 	}
+}
+
+// Force ChatInputActionButton inside our Send circle to an exact 40x40 round
+// circle (matching 329.13) so Discord 358.15's wider blue Send pill does not
+// have flat clipped left/right edges when text is entered.
+export function patchActionButton(exports: unknown, logger: Logger) {
+	const memo = (
+		exports as
+			| { default?: { type?: (...args: unknown[]) => unknown } }
+			| undefined
+	)?.default
+	if (!memo || typeof memo.type !== 'function') return
+
+	logger.log('Patched ChatInputActionButton via patcher.before')
+	return before(
+		memo as { type: (...args: unknown[]) => unknown },
+		'type',
+		args => {
+			const bg = useContext(SendCircleContext)
+			if (bg == null) return args
+			const props = args[0] as Props | undefined
+			if (!props) return args
+			return [
+				{
+					...props,
+					style: [props.style, ROUND_SEND_STYLE],
+					...(props.activeStyle != null
+						? { activeStyle: [props.activeStyle, ROUND_SEND_STYLE] }
+						: null),
+				},
+				...args.slice(1),
+			]
+		},
+	)
 }
 
 // Walk through plain View wrappers (such as Discord's padding wrapper or a
@@ -437,6 +497,7 @@ function AutoHideCircleSlot({
 	return createElement(
 		View,
 		{
+			pointerEvents: hasContent ? 'auto' : 'none',
 			style: (hasContent
 				? {
 						minWidth: CLASSIC.buttonSize,
@@ -449,9 +510,11 @@ function AutoHideCircleSlot({
 						...(bg != null ? { backgroundColor: bg } : null),
 					}
 				: {
+						position: 'relative',
 						width: 0,
 						height: 0,
 						marginRight: -CLASSIC.gap,
+						opacity: 0,
 						overflow: 'visible',
 					}) as never,
 		},
@@ -459,16 +522,29 @@ function AutoHideCircleSlot({
 			View,
 			{
 				collapsable: false,
-				style: {
-					flexDirection: 'row',
-					alignItems: 'center',
-					justifyContent: 'center',
-				} as never,
+				style: (hasContent
+					? {
+							flexDirection: 'row',
+							alignItems: 'center',
+							justifyContent: 'center',
+						}
+					: {
+							// Keep the measuring view unconstrained (position: 'absolute')
+							// while collapsed so toggling a button back ON in Chat Buttons
+							// immediately lays out at its real width and fires onLayout.
+							position: 'absolute',
+							top: 0,
+							left: 0,
+							flexDirection: 'row',
+							alignItems: 'center',
+							justifyContent: 'center',
+						}) as never,
 				onLayout: (event: {
 					nativeEvent?: { layout?: { width?: number } }
 				}) => {
 					const width = event?.nativeEvent?.layout?.width ?? 0
-					setHasContent(width > 4)
+					const next = width > 4
+					setHasContent(prev => (prev === next ? prev : next))
 				},
 			},
 			children,

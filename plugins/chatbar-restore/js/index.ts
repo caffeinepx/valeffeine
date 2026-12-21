@@ -1,5 +1,5 @@
 import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
-import { patchSendButton } from './classic'
+import { patchActionButton, patchSendButton } from './classic'
 import {
 	CLIENT_THEMES_UTILS_PATH,
 	hideScrimGradient,
@@ -112,6 +112,13 @@ export default plugin({
 						exports as { default?: unknown } | undefined
 					)?.default
 					foundModulesChanged()
+				},
+			),
+			getModuleWithImportedPath(
+				`${CHAT_INPUT_BASE}action_buttons/ChatInputActionButton.tsx`,
+				exports => {
+					const undo = patchActionButton(exports, logger)
+					if (undo) cleanup(undo)
 				},
 			),
 			getModuleWithImportedPath(
