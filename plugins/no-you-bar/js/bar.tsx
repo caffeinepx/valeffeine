@@ -581,8 +581,10 @@ function TabButton({
 }
 
 // ---------------------------------------------------------------------------
-// Home tab unread purple dot (only purple dot — mention counts go on
-// Notifications tab).
+// Home tab badge (matching 329.13):
+// - Server mentions (`getTotalMentionCount(true)`, excluding DMs) -> red count
+// - Unread non-mention server channels (`hasAnyUnread()`) -> purple dot
+// - DMs only (no server mentions or unread server channels) -> no badge
 // ---------------------------------------------------------------------------
 
 type GuildReadStateStore = FluxStore & {
@@ -591,13 +593,11 @@ type GuildReadStateStore = FluxStore & {
 }
 
 function readHasAnyUnread(store: GuildReadStateStore): boolean {
-	return (
-		Boolean(store.hasAnyUnread?.()) || (store.getTotalMentionCount?.() ?? 0) > 0
-	)
+	return Boolean(store.hasAnyUnread?.())
 }
 
-function readTotalMentions(store: GuildReadStateStore): number {
-	return store.getTotalMentionCount?.() ?? 0
+function readServerMentions(store: GuildReadStateStore): number {
+	return store.getTotalMentionCount?.(true) ?? 0
 }
 
 function HomeIconWithUnread({
@@ -609,11 +609,20 @@ function HomeIconWithUnread({
 	glyph: ReactNode
 	barBackground: string | undefined
 }) {
+	const serverMentions = useFluxStoreValue(
+		'GuildReadStateStore',
+		readServerMentions,
+		0,
+	)
 	const hasUnread = useFluxStoreValue(
 		'GuildReadStateStore',
 		readHasAnyUnread,
 		false,
 	)
+
+	if (serverMentions > 0) {
+		return renderBadgedIcon(styles, glyph, barBackground, serverMentions, false)
+	}
 
 	if (!hasUnread) {
 		return <View style={styles.iconBox}>{glyph}</View>
@@ -651,9 +660,12 @@ function HomeIconWithUnread({
 }
 
 // ---------------------------------------------------------------------------
-// Notifications tab red badge: combines local notifications (friend requests /
-// updates) + unread mention count across servers & DMs, with a red dot for
-// overdue saved-message reminders when the count is 0.
+// Notifications tab red badge (matching 329.13): shows ONLY notification
+// center items (friend requests, game friend requests, app updates) via
+// useNotificationsTabBadge() / NotificationCenterItemsStore.localItems plus
+// pending DM/message requests (`MessageRequestStore.getMessageRequestsCount`),
+// with a red dot for overdue saved-message reminders when the count is 0.
+// Does NOT count regular DMs or server mentions.
 // ---------------------------------------------------------------------------
 
 const BADGED_LOCAL_NOTIFICATION_TYPES = new Set([
@@ -678,6 +690,14 @@ function readLocalNotificationsCount(
 	return count
 }
 
+type MessageRequestStore = FluxStore & {
+	getMessageRequestsCount?: () => number
+}
+
+function readMessageRequestsCount(store: MessageRequestStore): number {
+	return store.getMessageRequestsCount?.() ?? 0
+}
+
 type SavedMessagesStore = FluxStore & {
 	getOverdueMessageReminderCount?: () => number
 }
@@ -690,8 +710,8 @@ function useOverdueReminderCount(): number {
 	return useFluxStoreValue('SavedMessagesStore', readOverdueReminderCount, 0)
 }
 
-function useMentionCount(): number {
-	return useFluxStoreValue('GuildReadStateStore', readTotalMentions, 0)
+function useMessageRequestsCount(): number {
+	return useFluxStoreValue('MessageRequestStore', readMessageRequestsCount, 0)
 }
 
 const NO_BADGE = (): Badge => ({})
@@ -707,9 +727,9 @@ function NotificationsIconLive({
 }) {
 	const [useBadge] = useState(() => found.badge ?? NO_BADGE)
 	const badge: Badge = useBadge()
-	const mentions = useMentionCount()
+	const messageRequests = useMessageRequestsCount()
 	const overdueCount = useOverdueReminderCount()
-	const total = (badge?.value ?? 0) + mentions
+	const total = (badge?.value ?? 0) + messageRequests
 	return renderBadgedIcon(
 		styles,
 		glyph,
@@ -734,13 +754,13 @@ function NotificationsIconStore({
 		readLocalNotificationsCount,
 		0,
 	)
-	const mentions = useMentionCount()
+	const messageRequests = useMessageRequestsCount()
 	const overdueCount = useOverdueReminderCount()
 	return renderBadgedIcon(
 		styles,
 		glyph,
 		barBackground,
-		localCount + mentions,
+		localCount + messageRequests,
 		overdueCount > 0,
 	)
 }

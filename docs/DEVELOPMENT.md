@@ -231,3 +231,8 @@ Update-loop gotcha that cost an hour: the installed plugin is bound to the repo 
 ### 1.4.5, 2026-12-20, scroll You top-right header with banner
 
 - **Non-sticky You header (`screens.tsx`):** `YouBannerDecorations` sits outside `UnconnectedYouScreen`'s `Animated.ScrollView` (because 358.15 pins it as a floating bottom pill), which kept our top-right header buttons sticky while scrolling the profile. `editYouInner` now captures `YouBannerDecorations`'s navigation props, places `YouTopRightHeader` into `BackButton`'s slot inside the `ScrollView` banner, and drops `YouBannerDecorations` (falling back to the old slot only if `BackButton` is absent), so Quests, Shop, Nitro, and Settings scroll up and off-screen smoothly with the banner just like 329.13.
+
+### 1.4.6, 2026-12-20, exact 329.13 Home vs Notifications badge rules
+
+- **Home tab (`bar.tsx`):** Reads server-only mentions via `GuildReadStateStore.getTotalMentionCount(true)` (`excludePrivate = true`, skipping the DM bucket) and unread non-mention server channels via `GuildReadStateStore.hasAnyUnread()`. Shows the red count badge at bottom-right when `serverMentions > 0`, falls back to the purple unread dot when `hasAnyUnread()` is true, and shows nothing when only regular DMs are unread.
+- **Notifications tab (`bar.tsx`):** Removed `GuildReadStateStore` mention addition from `NotificationsIconLive` and `NotificationsIconStore`, so Notifications counts strictly `useNotificationsTabBadge()` / `NotificationCenterItemsStore.localItems` (friend requests, game friend requests, app updates) plus `MessageRequestStore.getMessageRequestsCount()` (pending DM/message requests) and overdue saved-message reminder dots, matching 329.13.
