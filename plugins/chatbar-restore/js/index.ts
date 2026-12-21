@@ -5,6 +5,7 @@ import {
 	hideScrimGradient,
 	patchChatInputRoot,
 	patchChatList,
+	patchContextBar,
 	patchFloatingContainer,
 } from './dock'
 import SettingsComponent from './settings'
@@ -79,6 +80,13 @@ export default plugin({
 				const undo = patchChatInputRoot(exports, logger)
 				if (undo) cleanup(undo)
 			}),
+			getModuleWithImportedPath(
+				`${CHAT_INPUT_BASE}ChatInputContextBar.tsx`,
+				exports => {
+					const undo = patchContextBar(exports, logger)
+					if (undo) cleanup(undo)
+				},
+			),
 			getModuleWithImportedPath(
 				`${CHAT_INPUT_BASE}action_buttons/ChatInputActions.tsx`,
 				exports => {

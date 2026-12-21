@@ -1,8 +1,15 @@
 import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { after } from '@valenced/patcher'
 import { beforeJSX, insteadJSX } from '@valenced/react/jsx-runtime'
-import { cloneElement, createElement, isValidElement, useState } from 'react'
-import { View } from 'react-native'
+import {
+	cloneElement,
+	createContext,
+	createElement,
+	isValidElement,
+	useContext,
+	useState,
+} from 'react'
+import { StyleSheet, View } from 'react-native'
 import { applyClassicButtons } from './classic'
 import {
 	flattenStyle,
@@ -160,6 +167,87 @@ function stripRootScrim(node: ReactNode): ReactNode {
 		: cloneElement(el, patch, nextChildren)
 }
 
+// Shared surface theme passed from DockedChatInputContainer down to
+// ChatInputContextBar (Editing / Replying / Scheduled Message) so the context
+// bar always matches our docked bar's exact color and border across default
+// Discord themes, custom wallpaper themes, and Nitro client gradient themes.
+type DockedBarTheme = {
+	barColor?: unknown
+	borderColor?: unknown
+}
+
+const DockedBarThemeContext = createContext<DockedBarTheme | undefined>(
+	undefined,
+)
+
+const contextBarItemWrappers = new WeakMap<
+	(props: Props) => ReactNode,
+	ComponentType<Props>
+>()
+
+function getContextBarItemWrapper(
+	origItem: (props: Props) => ReactNode,
+): ComponentType<Props> {
+	const cached = contextBarItemWrappers.get(origItem)
+	if (cached) return cached
+	const wrapped: ComponentType<Props> = props => {
+		const theme = useContext(DockedBarThemeContext)
+		const out = origItem(props)
+		if (!theme || !isValidElement(out)) return out
+		const el = out as ReactElement<Props>
+		const bgOverlay = createElement(View, {
+			key: 'chatbar-restore-context-bg',
+			pointerEvents: 'none',
+			style: [
+				StyleSheet.absoluteFill,
+				theme.barColor != null ? { backgroundColor: theme.barColor } : null,
+			] as never,
+		})
+		const origChildren = el.props.children
+		const nextChildren = Array.isArray(origChildren)
+			? [bgOverlay, ...origChildren]
+			: [bgOverlay, origChildren]
+		return cloneElement(
+			el,
+			{
+				style: [
+					el.props.style,
+					{
+						borderRadius: 0,
+						borderBottomWidth: 1,
+						...(theme.borderColor != null
+							? { borderBottomColor: theme.borderColor }
+							: null),
+					},
+				],
+			},
+			...nextChildren,
+		)
+	}
+	contextBarItemWrappers.set(origItem, wrapped)
+	return wrapped
+}
+
+function wrapContextBarItems(node: ReactNode): ReactNode {
+	if (!isValidElement(node)) return node
+	const el = node as ReactElement<Props>
+	const children = el.props.children
+	if (!Array.isArray(children)) return el
+	let changed = false
+	const nextChildren = children.map(child => {
+		if (!isValidElement(child)) return child
+		const childEl = child as ReactElement<Props>
+		if (typeof childEl.type !== 'function') return child
+		changed = true
+		const wrapped = getContextBarItemWrapper(
+			childEl.type as (props: Props) => ReactNode,
+		)
+		return { ...childEl, type: wrapped }
+	})
+	if (!changed) return el
+	return cloneElement(el, undefined, ...nextChildren)
+}
+
 function DockedChatInputContainer(props: Props) {
 	useFoundModules()
 	const settings = useSettings()
@@ -189,15 +277,22 @@ function DockedChatInputContainer(props: Props) {
 	const gradientPillBg = resolveGradientPillColor(effectiveGradient)
 	const fallbackPillBg = gradientPillBg ?? resolvePillColor(undefined, surfaces)
 
+	// Keep outer container padding at 0 so ChatInputContextBar (Editing /
+	// Replying / Scheduled Message) spans full-width edge-to-edge flush with
+	// the top border; classic.ts applies the 8dp vertical / 12dp horizontal
+	// padding directly to the main input row beneath it.
 	const dockedStyle: unknown[] = [
 		...kept,
 		{
 			position: 'relative',
 			borderTopWidth: 1,
 			borderRadius: 0,
-			paddingTop: 8,
-			paddingBottom: 8,
-			paddingHorizontal: 12,
+			paddingTop: 0,
+			paddingBottom: 0,
+			paddingVertical: 0,
+			paddingHorizontal: 0,
+			paddingLeft: 0,
+			paddingRight: 0,
 			overflow: 'visible',
 			...(barColor != null ? { backgroundColor: barColor } : null),
 			...(borderColor != null ? { borderColor } : null),
@@ -211,12 +306,16 @@ function DockedChatInputContainer(props: Props) {
 	})
 
 	return createElement(
-		View,
-		{
-			style: dockedStyle as never,
-			onLayout: props.onLayout as never,
-		},
-		nextChildren,
+		DockedBarThemeContext.Provider,
+		{ value: { barColor, borderColor } },
+		createElement(
+			View,
+			{
+				style: dockedStyle as never,
+				onLayout: props.onLayout as never,
+			},
+			nextChildren,
+		),
 	)
 }
 
@@ -277,5 +376,23 @@ export function patchChatInputRoot(exports: unknown, logger: Logger) {
 	logger.log('Patched ChatInput root scrim via patcher.after')
 	return after(memo as { type: (...args: unknown[]) => unknown }, 'type', res =>
 		stripRootScrim(res as ReactNode),
+	)
+}
+
+export function patchContextBar(exports: unknown, logger: Logger) {
+	const memo = (
+		exports as
+			| { default?: { type?: (...args: unknown[]) => unknown } }
+			| undefined
+	)?.default
+	if (!memo || typeof memo.type !== 'function') {
+		logger.log(
+			'ChatInputContextBar export is not memo(function). Nothing patched.',
+		)
+		return
+	}
+	logger.log('Patched ChatInputContextBar via patcher.after')
+	return after(memo as { type: (...args: unknown[]) => unknown }, 'type', res =>
+		wrapContextBarItems(res as ReactNode),
 	)
 }

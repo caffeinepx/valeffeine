@@ -93,6 +93,15 @@ const ROW_STYLE: Style = {
 	minHeight: CLASSIC.buttonSize,
 }
 
+// Authentic 329.13 outer spacing around the main input row (applied on the
+// outermost row so full-width bars above it like ChatInputContextBar stay
+// flush edge-to-edge without 12dp side gaps or 8dp top gaps).
+const ROW_OUTER_PADDING: Style = {
+	paddingHorizontal: 12,
+	paddingTop: 8,
+	paddingBottom: 8,
+}
+
 function styleEntries(style: unknown): unknown[] | null {
 	if (style == null || style === false) return null
 	return Array.isArray(style) ? style : [style]
@@ -598,6 +607,7 @@ function ExpressiveMiddleGroundRow({
 				flexDirection: 'row',
 				alignItems: 'flex-end',
 				gap: CLASSIC.gap,
+				...ROW_OUTER_PADDING,
 			} as never,
 		},
 		addButton,
@@ -783,7 +793,7 @@ function restyleChatButtonsOutput(node: ReactNode, bg: unknown): ReactNode {
 				const entries = styleEntries(rowEl.props.style) ?? []
 				const nextRow = cloneElement(
 					rowEl,
-					{ style: [...entries, ROW_STYLE] },
+					{ style: [...entries, ROW_STYLE, ROW_OUTER_PADDING] },
 					...nextKids,
 				)
 				return cloneElement(el, undefined, nextRow)
@@ -795,7 +805,11 @@ function restyleChatButtonsOutput(node: ReactNode, bg: unknown): ReactNode {
 		const nextKids = restyleMainRow(child, bg, true)
 		if (nextKids !== child) {
 			const entries = styleEntries(el.props.style) ?? []
-			return cloneElement(el, { style: [...entries, ROW_STYLE] }, ...nextKids)
+			return cloneElement(
+				el,
+				{ style: [...entries, ROW_STYLE, ROW_OUTER_PADDING] },
+				...nextKids,
+			)
 		}
 	}
 
@@ -917,7 +931,17 @@ function walkTree(
 					return kid
 				})
 				const entries = styleEntries(el.props.style) ?? []
-				return cloneElement(el, { style: [...entries, ROW_STYLE] }, ...nextKids)
+				return cloneElement(
+					el,
+					{
+						style: [
+							...entries,
+							ROW_STYLE,
+							...(insideSplitRow ? [] : [ROW_OUTER_PADDING]),
+						],
+					},
+					...nextKids,
+				)
 			}
 
 			// Case 2: Main row (holds Actions, TextField, RightActions, and optionally
@@ -932,7 +956,13 @@ function walkTree(
 					const entries = styleEntries(el.props.style) ?? []
 					return cloneElement(
 						el,
-						{ style: [...entries, ROW_STYLE] },
+						{
+							style: [
+								...entries,
+								ROW_STYLE,
+								...(insideSplitRow ? [] : [ROW_OUTER_PADDING]),
+							],
+						},
 						...nextKids,
 					)
 				}

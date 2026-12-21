@@ -28,12 +28,17 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.3.4)
+## Task 1. Chatbar Restore (v2.3.5)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
-**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility.
+**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, full-width edit/reply bar, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility.
+
+### 2.3.5, 2026-12-20, full-width docked Editing/Replying bar with consistent theme and gradient colors
+
+- **Edge-to-edge layout (`dock.tsx`, `classic.ts`):** Moved the `8dp` vertical / `12dp` horizontal padding from outer `DockedChatInputContainer` onto the outermost input row (`ROW_OUTER_PADDING` in `classic.ts`, including `ExpressiveMiddleGroundRow` and `Chat Buttons` rows, without double-padding nested split rows). `ChatInputContextBar` now sits flush edge-to-edge beneath the bar's `1px` top border with zero 12dp side gaps or 8dp top gap, and cleanly separated from the `40dp` `+`/pill/Send row by the row's `8dp` top padding.
+- **Consistent surface & divider colors (`dock.tsx`, `index.ts`):** Added `DockedBarThemeContext` + `patchContextBar` (`after(ChatInputContextBar.default, 'type', ...)` wrapping `ContextBarItem` via a `WeakMap` cache). Each `ContextBarItem`'s `<Animated.View>` gets an inner `StyleSheet.absoluteFill` backdrop painted with our exact `barColor` (so it animates smoothly with Reanimated while overriding `MOBILE_FLOATING_ACCESSORY_BACKGROUND` across default themes, opaque custom wallpaper themes, and Nitro gradient themes) and a `1px` `borderBottomColor: borderColor` divider.
 
 ### 2.3.4, 2026-12-20, `mlemception.chatbuttons` compatibility
 
