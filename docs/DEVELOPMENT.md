@@ -28,12 +28,16 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.3.2)
+## Task 1. Chatbar Restore (v2.3.3)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
 **Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Nitro gradient theme, Material You Expressive, and Chatbox Avatar compatibility.
+
+### 2.3.3, 2026-12-20, gradient-tinted pill and round buttons on Nitro gradient themes
+
+- **Gradient pill & button fill (`colors.ts`, `dock.tsx`, `classic.ts`):** Discord 358.15's floating pill token (`MOBILE_CHATINPUT_BACKGROUND_DEFAULT`) resolves to nearly pure white (`#fafcf7`) on light Nitro gradient themes because the floating pill sits directly over chat messages rather than a docked strip. Added `resolveGradientPillColor(gradientEnd)` so when a Nitro client gradient theme is active, the input pill and `+`/Send round circles use a soft translucent white overlay (`rgba(255, 255, 255, 0.38)` on light gradients, `rgba(255, 255, 255, 0.15)` on dark gradients), letting the gradient color tint the pill and buttons cleanly like 329.13. Standard and custom wallpaper themes keep their existing token resolution unchanged.
 
 ### 2.3.2, 2026-12-20, Discord Nitro client gradient theme support
 
@@ -207,3 +211,7 @@ Update-loop gotcha that cost an hour: the installed plugin is bound to the repo 
 
 - **Nitro client gradient themes (`bar.tsx`, `state.ts`, `index.ts`):** Subscribed to `modules/client_themes/native/ClientThemesUtils.tsx` and called `useGradientValue(GradientPercentage.END)` inside `TabBarInner` (keyed by module readiness so Rules of Hooks remain invariant if the module initializes late). Whenever a Nitro preset or custom mobile gradient theme is active, the bottom tab bar renders its softened gradient end color instead of pure black `BACKGROUND_BASE_LOWER`, while still stripping alpha for custom Valenced wallpaper themes.
 - **You tab profile custom theme (`screens.tsx`, `bar.tsx`):** Docked `<TabBar active="profile" profileTheme={...} />` via `YouDockedLayout` directly inside `UnconnectedYouScreen`'s `<ThemeContextProvider theme primaryColor secondaryColor>` (with defensive fallbacks if `UnconnectedYouScreen` or `ThemeContextProvider` isn't present). When the user's profile has custom `primaryColor` and `secondaryColor`, `TabBarInner` resolves `useUserProfileColors({ theme, primaryColor, secondaryColor })` from `modules/user_profile/hooks/native/useUserProfileColors.tsx` and paints the bar with `gradientSecondaryBackground` and `containerBorderColor` (matching 329.13) while inheriting the profile's light/dark theme contrast for icons and labels. Profiles without custom colors fall through cleanly to the active Nitro gradient theme or `BACKGROUND_BASE_LOWER`.
+
+### 1.4.5, 2026-12-20, scroll You top-right header with banner
+
+- **Non-sticky You header (`screens.tsx`):** `YouBannerDecorations` sits outside `UnconnectedYouScreen`'s `Animated.ScrollView` (because 358.15 pins it as a floating bottom pill), which kept our top-right header buttons sticky while scrolling the profile. `editYouInner` now captures `YouBannerDecorations`'s navigation props, places `YouTopRightHeader` into `BackButton`'s slot inside the `ScrollView` banner, and drops `YouBannerDecorations` (falling back to the old slot only if `BackButton` is absent), so Quests, Shop, Nitro, and Settings scroll up and off-screen smoothly with the banner just like 329.13.

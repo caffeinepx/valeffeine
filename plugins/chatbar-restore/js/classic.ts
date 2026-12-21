@@ -34,6 +34,7 @@ type Style = Record<string, unknown>
 
 export type ClassicOptions = {
 	fallbackBackground?: unknown
+	gradientBackground?: unknown
 	surfaces: ThemeSurfaces
 }
 
@@ -671,7 +672,9 @@ function walkTree(
 		}
 	}
 
-	const bg = resolvePillColor(paint.background, options.surfaces)
+	const bg =
+		options.gradientBackground ??
+		resolvePillColor(paint.background, options.surfaces)
 
 	if (Array.isArray(children)) {
 		const textChildIdx = children.findIndex(kid =>
@@ -702,7 +705,9 @@ function walkTree(
 				containsMatch(textChild, isActionsElement, 4)
 			) {
 				const styledTextChild = walkTree(textChild, paint, options, true)
-				const sendBg = resolvePillColor(paint.background, options.surfaces)
+				const sendBg =
+					options.gradientBackground ??
+					resolvePillColor(paint.background, options.surfaces)
 				const nextKids = children.map((kid, i) => {
 					if (i === textChildIdx) return styledTextChild
 					if (i === sendSiblingIdx && isValidElement(kid)) {

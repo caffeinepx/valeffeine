@@ -47,6 +47,52 @@ export function isVisibleColor(color: unknown): boolean {
 	return opaque(color) != null
 }
 
+function parseRgb(color: unknown): [number, number, number] | undefined {
+	if (typeof color !== 'string') return undefined
+	const trimmed = color.trim()
+	const hex6 =
+		/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(trimmed)
+	if (hex6) {
+		return [
+			Number.parseInt(hex6[1], 16),
+			Number.parseInt(hex6[2], 16),
+			Number.parseInt(hex6[3], 16),
+		]
+	}
+	const hex3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])(?:[0-9a-f])?$/i.exec(trimmed)
+	if (hex3) {
+		return [
+			Number.parseInt(hex3[1] + hex3[1], 16),
+			Number.parseInt(hex3[2] + hex3[2], 16),
+			Number.parseInt(hex3[3] + hex3[3], 16),
+		]
+	}
+	const rgb =
+		/^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)/i.exec(
+			trimmed,
+		)
+	if (rgb) {
+		return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+	}
+	return undefined
+}
+
+// Under Nitro client gradient themes, Discord 358.15's floating pill token
+// (MOBILE_CHATINPUT_BACKGROUND_DEFAULT) is nearly pure white on light themes
+// so the floating pill pops over chat messages. On 329.13's docked bar, the
+// pill and round buttons are softly tinted by the gradient bar underneath:
+// ~38% white overlay on light gradients, ~15% white overlay on dark gradients.
+export function resolveGradientPillColor(
+	gradientEnd: unknown,
+): string | undefined {
+	const rgb = parseRgb(gradientEnd)
+	if (!rgb) return undefined
+	const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255
+	return luminance > 0.5
+		? 'rgba(255, 255, 255, 0.38)'
+		: 'rgba(255, 255, 255, 0.15)'
+}
+
 export function flattenStyle(style: unknown): Record<string, unknown> | null {
 	if (style == null || style === false) return null
 	try {

@@ -8,6 +8,7 @@ import {
 	flattenStyle,
 	resolveBarColor,
 	resolveBorderColor,
+	resolveGradientPillColor,
 	resolvePillColor,
 	useThemeSurfaces,
 } from './colors'
@@ -185,7 +186,8 @@ function DockedChatInputContainer(props: Props) {
 		effectiveGradient,
 	)
 	const borderColor = resolveBorderColor(surfaces)
-	const fallbackPillBg = resolvePillColor(undefined, surfaces)
+	const gradientPillBg = resolveGradientPillColor(effectiveGradient)
+	const fallbackPillBg = gradientPillBg ?? resolvePillColor(undefined, surfaces)
 
 	const dockedStyle: unknown[] = [
 		...kept,
@@ -204,6 +206,7 @@ function DockedChatInputContainer(props: Props) {
 
 	const nextChildren = applyClassicButtons(props.children as ReactNode, {
 		fallbackBackground: fallbackPillBg,
+		gradientBackground: gradientPillBg,
 		surfaces,
 	})
 

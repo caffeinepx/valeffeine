@@ -214,14 +214,53 @@ function findBackButtonTopPadding(node: unknown): number {
 	return findBackButtonTopPadding(el.props.children)
 }
 
+function findYouDecorationsProps(node: unknown): Props | undefined {
+	if (Array.isArray(node)) {
+		for (const child of node) {
+			const hit = findYouDecorationsProps(child)
+			if (hit) return hit
+		}
+		return undefined
+	}
+	if (!isValidElement(node)) return undefined
+	const el = node as ReactElement<Props>
+	if (typeName(el.type) === 'YouBannerDecorations') {
+		return el.props
+	}
+	return findYouDecorationsProps(el.props.children)
+}
+
 function editYouInner(out: unknown) {
 	const detectedTop = findBackButtonTopPadding(out)
-	const topPadding = detectedTop >= 0 ? detectedTop : 12
+	const hasBackButton = detectedTop >= 0
+	const topPadding = hasBackButton ? detectedTop : 12
+	const decorationsProps = findYouDecorationsProps(out)
+	let placedInScroll = false
 
 	const visit: Visit = el => {
 		const name = typeName(el.type)
-		if (name === 'BackButton') return null
+		if (name === 'BackButton') {
+			// Place the classic top-right header in BackButton's slot inside the
+			// ScrollView's banner so the buttons scroll away naturally with the
+			// banner instead of staying pinned to the viewport (matching 329.13).
+			if (!placedInScroll) {
+				placedInScroll = true
+				return createElement(YouTopRightHeader, {
+					key: el.key ?? 'no-you-bar-you-header',
+					...(decorationsProps ?? {}),
+					topPadding:
+						typeof el.props.paddingTop === 'number'
+							? el.props.paddingTop
+							: topPadding,
+				})
+			}
+			return null
+		}
 		if (name === 'YouBannerDecorations') {
+			// When BackButton is present inside ScrollView, drop the fixed bottom
+			// floating pill completely; otherwise fall back to rendering here so
+			// the header buttons never vanish.
+			if (hasBackButton) return null
 			return createElement(YouTopRightHeader, {
 				key: el.key ?? 'no-you-bar-you-header',
 				...(el.props as Props),
@@ -230,7 +269,7 @@ function editYouInner(out: unknown) {
 		}
 		// Trim the extra bottom scroll padding reserved for the removed floating
 		// nav pill on UnconnectedYouScreen's ScrollView while still recursing into
-		// its children so BackButton inside the banner is dropped.
+		// its children so BackButton inside the banner is replaced.
 		const contentStyle = el.props.contentContainerStyle as
 			| { paddingBottom?: unknown }
 			| undefined
