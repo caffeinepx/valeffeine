@@ -11,7 +11,7 @@ import {
 import { View } from 'react-native'
 import { flattenStyle, isVisibleColor, resolvePillColor } from './colors'
 import { found } from './state'
-import type { ReactElement, ReactNode } from 'react'
+import type { ComponentType, ReactElement, ReactNode } from 'react'
 import type { ThemeSurfaces } from './colors'
 import type { Logger, Props } from './state'
 
@@ -126,10 +126,7 @@ function isActionsElement(el: ReactElement<Props>): boolean {
 	)
 }
 
-function isTextFieldElement(el: ReactElement<Props>): boolean {
-	if (found.chatInputNative && el.type === found.chatInputNative) return true
-	if (typeName(el.type) === 'ChatInputNativeComponent') return true
-	const p = el.props
+function isTextFieldProps(p: Props): boolean {
 	if (
 		('onChangeContentSize' in p && 'placeholder' in p) ||
 		('onPasteImage' in p && 'editable' in p)
@@ -141,6 +138,22 @@ function isTextFieldElement(el: ReactElement<Props>): boolean {
 			isInputFlatStyle(flattenStyle(entry)),
 		) ?? false
 	)
+}
+
+function isWrappedTextFieldElement(el: ReactElement<Props>): boolean {
+	const p = el.props
+	return (
+		typeof p.id === 'string' &&
+		p.props != null &&
+		typeof p.props === 'object' &&
+		isTextFieldProps(p.props as Props)
+	)
+}
+
+function isTextFieldElement(el: ReactElement<Props>): boolean {
+	if (found.chatInputNative && el.type === found.chatInputNative) return true
+	if (typeName(el.type) === 'ChatInputNativeComponent') return true
+	return isTextFieldProps(el.props) || isWrappedTextFieldElement(el)
 }
 
 function isRightActionsElement(el: ReactElement<Props>): boolean {
@@ -181,6 +194,19 @@ function isExpressiveComposerElement(
 		typeof p.sendIndex === 'number' &&
 		typeof p.horizontalPadding === 'number' &&
 		typeof p.verticalPadding === 'number'
+	)
+}
+
+// mlemception.chatbuttons (https://67.mlem.my) replaces floatingMainContents's
+// <View> with its own wrapper component V({ as: View, menu: true, ...props }).
+function isChatButtonsRowElement(el: ReactElement<Props>): boolean {
+	if (typeof el.type !== 'function') return false
+	const p = el.props
+	return (
+		p.menu === true &&
+		p.as === View &&
+		Array.isArray(p.children) &&
+		containsMatch(el, isTextFieldElement, 5)
 	)
 }
 
@@ -355,6 +381,29 @@ function wrapTargetInSlot(
 		)
 	}
 
+	// Descend through transparent React Context Providers (such as
+	// mlemception.chatbuttons's <S.Provider value={true}> around SendButton)
+	// so the target button inside still receives its circle shell/context.
+	if (
+		typeof el.type === 'object' &&
+		el.type !== null &&
+		'value' in el.props &&
+		el.props.children != null
+	) {
+		const nextChildren = wrapTargetInSlot(
+			el.props.children,
+			isTarget,
+			wrapTarget,
+			inPlaceShell,
+		)
+		if (nextChildren === el.props.children) return el
+		return cloneElement(
+			el,
+			undefined,
+			...(Array.isArray(nextChildren) ? nextChildren : [nextChildren]),
+		)
+	}
+
 	return el
 }
 
@@ -363,7 +412,71 @@ function wrapWithShell(shell: Style) {
 		createElement(View, { key: el.key ?? undefined, style: shell as never }, el)
 }
 
-function styleActionsSlot(node: ReactNode, bg: unknown): ReactNode {
+// Collapsible circle/pill wrapper used for ChatInputActions when
+// mlemception.chatbuttons is active: if the user moves every left action button
+// into the Chat Buttons menu, its hidden buttons take 0 width (position:
+// 'absolute', opacity: 0) and this wrapper collapses cleanly so no empty 40dp
+// circle or phantom left gap remains while keeping the buttons mounted.
+function AutoHideCircleSlot({
+	bg,
+	children,
+}: {
+	bg: unknown
+	children?: ReactNode
+}) {
+	const [hasContent, setHasContent] = useState(true)
+	return createElement(
+		View,
+		{
+			style: (hasContent
+				? {
+						minWidth: CLASSIC.buttonSize,
+						height: CLASSIC.buttonSize,
+						borderRadius: CLASSIC.buttonSize / 2,
+						paddingHorizontal: 0,
+						alignItems: 'center',
+						justifyContent: 'center',
+						overflow: 'hidden',
+						...(bg != null ? { backgroundColor: bg } : null),
+					}
+				: {
+						width: 0,
+						height: 0,
+						marginRight: -CLASSIC.gap,
+						overflow: 'visible',
+					}) as never,
+		},
+		createElement(
+			View,
+			{
+				collapsable: false,
+				style: {
+					flexDirection: 'row',
+					alignItems: 'center',
+					justifyContent: 'center',
+				} as never,
+				onLayout: (event: {
+					nativeEvent?: { layout?: { width?: number } }
+				}) => {
+					const width = event?.nativeEvent?.layout?.width ?? 0
+					setHasContent(width > 4)
+				},
+			},
+			children,
+		),
+	)
+}
+
+function styleActionsSlot(
+	node: ReactNode,
+	bg: unknown,
+	autoHide = false,
+): ReactNode {
+	if (autoHide) {
+		return wrapTargetInSlot(node, isActionsElement, el =>
+			createElement(AutoHideCircleSlot, { key: el.key ?? undefined, bg }, el),
+		)
+	}
 	const shell = circleStyle(bg)
 	return wrapTargetInSlot(node, isActionsElement, wrapWithShell(shell), shell)
 }
@@ -520,7 +633,21 @@ function isPillChromeBox(el: ReactElement<Props>): boolean {
 	return (hasBg && (hasRadius || flat.overflow === 'hidden')) || hasBorder
 }
 
-function restyleMainRow(children: ReactNode[], bg: unknown): ReactNode[] {
+const FIELD_STYLE: Style = {
+	flex: 1,
+	marginLeft: 0,
+	marginRight: 0,
+	paddingTop: 0,
+	paddingBottom: 0,
+	paddingVertical: 0,
+	justifyContent: 'center',
+}
+
+function restyleMainRow(
+	children: ReactNode[],
+	bg: unknown,
+	autoHideActions = false,
+): ReactNode[] {
 	const fieldIndex = children.findIndex(kid =>
 		containsMatch(kid, isTextFieldElement, 4),
 	)
@@ -555,7 +682,7 @@ function restyleMainRow(children: ReactNode[], bg: unknown): ReactNode[] {
 		if (kid == null || typeof kid === 'boolean') return
 
 		if (actionsIndices.has(index) && isValidElement(kid)) {
-			beforePill.push(styleActionsSlot(kid, bg))
+			beforePill.push(styleActionsSlot(kid, bg, autoHideActions))
 			return
 		}
 		if (sendIndices.has(index) && isValidElement(kid)) {
@@ -568,25 +695,27 @@ function restyleMainRow(children: ReactNode[], bg: unknown): ReactNode[] {
 		}
 
 		// Everything else (the text field, ChatInputRightActions, Silent Typing,
-		// chatbox avatar, etc.) stays inside the 40dp inner pill.
+		// chatbox avatar, Chat Buttons menu button, etc.) stays inside the 40dp
+		// inner pill.
 		if (index === fieldIndex && isValidElement(kid)) {
 			const fieldEl = kid as ReactElement<Props>
-			pillKids.push(
-				cloneElement(fieldEl, {
-					style: [
-						fieldEl.props.style,
-						{
-							flex: 1,
-							marginLeft: 0,
-							marginRight: 0,
-							paddingTop: 0,
-							paddingBottom: 0,
-							paddingVertical: 0,
-							justifyContent: 'center',
+			if (isWrappedTextFieldElement(fieldEl)) {
+				const inner = fieldEl.props.props as Props
+				pillKids.push(
+					cloneElement(fieldEl, {
+						props: {
+							...inner,
+							style: [inner.style, FIELD_STYLE],
 						},
-					],
-				}),
-			)
+					}),
+				)
+			} else {
+				pillKids.push(
+					cloneElement(fieldEl, {
+						style: [fieldEl.props.style, FIELD_STYLE],
+					}),
+				)
+			}
 		} else if (isValidElement(kid)) {
 			const el = kid as ReactElement<Props>
 			const flat = flattenStyle(el.props.style)
@@ -626,6 +755,64 @@ function restyleMainRow(children: ReactNode[], bg: unknown): ReactNode[] {
 	)
 
 	return [...beforePill, pill, ...afterPill]
+}
+
+type ChatButtonsCompatProps = Props & {
+	__chatbarBg?: unknown
+}
+
+const chatButtonsWrappers = new WeakMap<
+	(props: Props) => ReactNode,
+	ComponentType<ChatButtonsCompatProps>
+>()
+
+// Let mlemception.chatbuttons's V() execute first with its untouched original
+// props (as: View, menu: true, original children) so it keeps SendButton out
+// of the menu and splices its menu button in the right place, then apply our
+// classic 329.13 circles + inner pill to V()'s rendered <View> row.
+function restyleChatButtonsOutput(node: ReactNode, bg: unknown): ReactNode {
+	if (!isValidElement(node)) return node
+	const el = node as ReactElement<Props>
+	const child = el.props.children
+
+	if (isValidElement(child)) {
+		const rowEl = child as ReactElement<Props>
+		if (Array.isArray(rowEl.props.children)) {
+			const nextKids = restyleMainRow(rowEl.props.children, bg, true)
+			if (nextKids !== rowEl.props.children) {
+				const entries = styleEntries(rowEl.props.style) ?? []
+				const nextRow = cloneElement(
+					rowEl,
+					{ style: [...entries, ROW_STYLE] },
+					...nextKids,
+				)
+				return cloneElement(el, undefined, nextRow)
+			}
+		}
+	}
+
+	if (Array.isArray(child)) {
+		const nextKids = restyleMainRow(child, bg, true)
+		if (nextKids !== child) {
+			const entries = styleEntries(el.props.style) ?? []
+			return cloneElement(el, { style: [...entries, ROW_STYLE] }, ...nextKids)
+		}
+	}
+
+	return el
+}
+
+function getChatButtonsWrapper(
+	origV: (props: Props) => ReactNode,
+): ComponentType<ChatButtonsCompatProps> {
+	const cached = chatButtonsWrappers.get(origV)
+	if (cached) return cached
+	const wrapped: ComponentType<ChatButtonsCompatProps> = props => {
+		const { __chatbarBg, ...origProps } = props
+		return restyleChatButtonsOutput(origV(origProps), __chatbarBg)
+	}
+	chatButtonsWrappers.set(origV, wrapped)
+	return wrapped
 }
 
 function walkTree(
@@ -675,6 +862,20 @@ function walkTree(
 	const bg =
 		options.gradientBackground ??
 		resolvePillColor(paint.background, options.surfaces)
+
+	// mlemception.chatbuttons compatibility: wrap V() so it runs first on the
+	// unmodified floatingMainContents children before we group them into our
+	// 40dp circles and 40dp inner pill.
+	if (isChatButtonsRowElement(el)) {
+		const wrappedType = getChatButtonsWrapper(
+			el.type as (props: Props) => ReactNode,
+		)
+		return createElement(wrappedType, {
+			...(el.props as Props),
+			key: el.key ?? undefined,
+			__chatbarBg: bg,
+		})
+	}
 
 	if (Array.isArray(children)) {
 		const textChildIdx = children.findIndex(kid =>

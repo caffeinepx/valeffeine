@@ -2,13 +2,13 @@
 
 Living list of plugins in this repo. Update this file in the same change that adds, renames, or removes one.
 
-Last updated: 2026-12-20. NoYouBar 1.4.5: moved `YouTopRightHeader` into `BackButton`'s slot inside `UnconnectedYouScreen`'s `ScrollView` banner so the top-right Quests/Shop/Nitro/Settings buttons scroll away with the banner like 329.13 instead of staying pinned. Chatbar Restore 2.3.3: tinted the input pill and `+`/Send round buttons with a translucent gradient-aware overlay (`resolveGradientPillColor`) on Nitro gradient themes instead of Discord 358.15's opaque white floating pill. Specs are in `docs/DEVELOPMENT.md`.
+Last updated: 2026-12-20. Chatbar Restore 2.3.4: added compatibility with `mlemception.chatbuttons` (`https://67.mlem.my/index.json`) so its wrapper runs on unmodified `floatingMainContents` children before we apply our 40dp circles and pill, keeping the Send button intact, placing the Chat Buttons menu inside the pill, and auto-collapsing the left circle when all left action buttons are moved into the menu. NoYouBar 1.4.5: moved `YouTopRightHeader` into `BackButton`'s slot inside `UnconnectedYouScreen`'s `ScrollView` banner so the top-right buttons scroll away with the banner like 329.13. Specs are in `docs/DEVELOPMENT.md`.
 
 ## Plugins
 
 | Folder | Id | Version | Status | What it does |
 | --- | --- | --- | --- | --- |
-| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.3 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Nitro gradient theme, Material You Expressive, and Chatbox Avatar compatibility. |
+| `plugins/chatbar-restore` | `dev.caffeinepx.chatbar-restore` | 2.3.4 | shipped | Task 1. Restore the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Nitro gradient theme, Material You Expressive, Chatbox Avatar, and Chat Buttons compatibility. |
 | `plugins/no-you-bar` | `dev.caffeinepx.no-you-bar` | 1.4.5 | shipped | Task 2. Remove the You bar and restore the classic 329.13 bottom tabs, animated icons, Nitro gradient and You profile themes, avatar status/decoration, and top-right You header. |
 
 ## Themes
