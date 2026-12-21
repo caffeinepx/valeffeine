@@ -8,7 +8,7 @@
       "description": "Docks Discord's floating chat bar full-width at the bottom without the message scrim, with an optional classic 329.13 round-buttons layout.",
       "author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
       "channels": {
-        "latest": "2.3.1"
+        "latest": "2.3.2"
       },
       "versions": {
         "2.0.0": {
@@ -75,6 +75,19 @@
               "version": "*"
             }
           }
+        },
+        "2.3.2": {
+          "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.chatbar-restore@2.3.2.zip",
+          "sha256": "ee5dc1827d479cf15710b8766fdbcbf7b0726dd7e3331ae2ce523d03ac7023d5",
+          "size": 5634,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
         }
       }
     },
@@ -83,7 +96,7 @@
       "description": "Removes Discord's You bar and restores the old bottom tabs: DMs and servers, Notifications, and Profile plus Settings.",
       "author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
       "channels": {
-        "latest": "1.4.3"
+        "latest": "1.4.4"
       },
       "versions": {
         "1.0.0": {
@@ -220,6 +233,19 @@
           "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.no-you-bar@1.4.3.zip",
           "sha256": "b9140196b62a3116be48efd9b2c22065d876d78f224a80f947e91a1dc597b4ac",
           "size": 9416,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        },
+        "1.4.4": {
+          "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.no-you-bar@1.4.4.zip",
+          "sha256": "70820555cbdb11d585f71f30f19086ec45f70602742eed5613fcc369c8a68694",
+          "size": 9981,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
