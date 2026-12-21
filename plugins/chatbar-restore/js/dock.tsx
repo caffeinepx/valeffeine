@@ -1,6 +1,7 @@
+import { lookupModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { after } from '@valenced/patcher'
 import { beforeJSX, insteadJSX } from '@valenced/react/jsx-runtime'
-import { cloneElement, createElement, isValidElement } from 'react'
+import { cloneElement, createElement, isValidElement, useState } from 'react'
 import { View } from 'react-native'
 import { applyClassicButtons } from './classic'
 import {
@@ -10,9 +11,33 @@ import {
 	resolvePillColor,
 	useThemeSurfaces,
 } from './colors'
-import { useFoundModules, useSettings } from './state'
+import { found, useFoundModules, useSettings } from './state'
 import type { ComponentType, ReactElement, ReactNode } from 'react'
-import type { Logger, Props } from './state'
+import type { ClientThemesUtilsModule, Logger, Props } from './state'
+
+export const CLIENT_THEMES_UTILS_PATH =
+	'modules/client_themes/native/ClientThemesUtils.tsx'
+
+function lookupClientThemesUtils(): ClientThemesUtilsModule | undefined {
+	if (found.clientThemesUtils) return found.clientThemesUtils
+	const [exports] = lookupModuleWithImportedPath(
+		CLIENT_THEMES_UTILS_PATH,
+	) as ClientThemesUtilsModule[]
+	if (exports) found.clientThemesUtils = exports
+	return exports
+}
+
+function useClientThemeGradientEnd(): string | undefined {
+	// Freeze the hook reference per mounted instance so Rules of Hooks are
+	// always satisfied. ChatInput.tsx statically imports ClientThemesUtils.tsx
+	// before FloatingChatInputContainer can mount, so this resolves immediately.
+	const [mod] = useState(lookupClientThemesUtils)
+	const useGradient = mod?.useGradientValue
+	const endPct = mod?.GradientPercentage?.END
+	const color =
+		typeof useGradient === 'function' ? useGradient(endPct) : undefined
+	return typeof color === 'string' && color.length > 0 ? color : undefined
+}
 
 // Core docked-bar layer.
 //
@@ -138,19 +163,29 @@ function DockedChatInputContainer(props: Props) {
 	useFoundModules()
 	const settings = useSettings()
 	const surfaces = useThemeSurfaces()
+	const gradientEnd = useClientThemeGradientEnd()
 
 	const entries = styleEntries(props.style)
 	const kept = entries
 		? entries.filter(entry => !isFloatingContainer(flattenStyle(entry)))
 		: []
 
-	const barColor = resolveBarColor(surfaces, settings.opaqueBackground)
-	const borderColor = resolveBorderColor(surfaces)
-	const fallbackPillBg = resolvePillColor(
-		undefined,
+	// Fallback: ChatInput.tsx sets styles.container.backgroundColor to
+	// gradientEnd when a Nitro gradient theme is active and BACKGROUND_BASE_LOW
+	// otherwise. If ClientThemesUtils hasn't resolved yet, preserve any
+	// non-default gradient color already on kept styles.
+	const keptBg = flattenStyle(kept)?.backgroundColor
+	const lowBg = flattenStyle(surfaces.low)?.backgroundColor
+	const effectiveGradient =
+		gradientEnd ?? (keptBg != null && keptBg !== lowBg ? keptBg : undefined)
+
+	const barColor = resolveBarColor(
 		surfaces,
 		settings.opaqueBackground,
+		effectiveGradient,
 	)
+	const borderColor = resolveBorderColor(surfaces)
+	const fallbackPillBg = resolvePillColor(undefined, surfaces)
 
 	const dockedStyle: unknown[] = [
 		...kept,
@@ -169,7 +204,6 @@ function DockedChatInputContainer(props: Props) {
 
 	const nextChildren = applyClassicButtons(props.children as ReactNode, {
 		fallbackBackground: fallbackPillBg,
-		forceOpaque: settings.opaqueBackground,
 		surfaces,
 	})
 

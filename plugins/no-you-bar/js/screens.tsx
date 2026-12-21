@@ -9,8 +9,8 @@ import { View } from 'react-native'
 import { BAR_HEIGHT, TabBar } from './bar'
 import { fullScreenSettings, tabEnabled, useSettings } from './state'
 import { YouTopRightHeader } from './youHeader'
-import type { ComponentType, ReactElement } from 'react'
-import type { Logger, Props, Tab } from './state'
+import type { ComponentType, ReactElement, ReactNode } from 'react'
+import type { Logger, ProfileTheme, Props, Tab } from './state'
 
 // Patching the tab screens: render rewriting, the per-screen edits, and the
 // wrapper that docks the bar under each screen.
@@ -149,15 +149,50 @@ function dropBackButton(out: unknown) {
 // carries `paddingTop` already adjusted for profile frame `overflowTop`), an
 // Animated.ScrollView with extra bottom padding for the floating pill, and
 // YouBannerDecorations (the new bottom floating Quests/Shop/Nitro/Settings
-// pill). We drop BackButton, trim the floating pill's extra bottom scroll
-// padding, and replace YouBannerDecorations with our classic 329.13 top-right
-// header row positioned cleanly below any profile frame.
-function editYou(out: unknown) {
-	return rewrite(out, el =>
-		typeName(el.type) === 'UnconnectedYouScreen'
-			? swapType(el, editYouInner)
-			: undefined,
+// pill), all wrapped inside <ThemeContextProvider theme primaryColor secondaryColor>.
+// We drop BackButton, trim the floating pill's extra bottom scroll padding,
+// replace YouBannerDecorations with our classic 329.13 top-right header row,
+// and dock <TabBar active="profile" profileTheme={...} /> INSIDE
+// ThemeContextProvider so the bottom bar inherits both the profile's custom
+// theme colors and light/dark text/icon contrast.
+function YouDockedLayout({
+	profileTheme,
+	children,
+}: {
+	profileTheme?: ProfileTheme
+	children?: ReactNode
+}) {
+	const insets = ReactNativeSafeAreaContext?.useSafeAreaInsets?.()
+	const reserved = BAR_HEIGHT + (insets?.bottom ?? 0)
+	return (
+		<View style={{ flex: 1 }}>
+			<View style={{ flex: 1, marginBottom: reserved }}>{children}</View>
+			<TabBar active="profile" profileTheme={profileTheme} />
+		</View>
 	)
+}
+
+function isThemeContextProvider(el: ReactElement<Props>): boolean {
+	if (typeName(el.type) === 'ThemeContextProvider') return true
+	return (
+		'theme' in el.props &&
+		'primaryColor' in el.props &&
+		'secondaryColor' in el.props
+	)
+}
+
+function editYou(out: unknown) {
+	let matched = false
+	const rewritten = rewrite(out, el => {
+		if (typeName(el.type) === 'UnconnectedYouScreen') {
+			matched = true
+			return swapType(el, editYouInner)
+		}
+	})
+	if (!matched && rewritten != null) {
+		return createElement(YouDockedLayout, null, rewritten as ReactNode)
+	}
+	return rewritten
 }
 
 function findBackButtonTopPadding(node: unknown): number {
@@ -218,7 +253,33 @@ function editYouInner(out: unknown) {
 		}
 	}
 
-	return rewrite(out, visit)
+	const cleaned = rewrite(out, visit)
+	let docked = false
+	const withBar = rewrite(cleaned, el => {
+		if (!docked && isThemeContextProvider(el)) {
+			docked = true
+			const profileTheme: ProfileTheme = {
+				theme: el.props.theme,
+				primaryColor: el.props.primaryColor,
+				secondaryColor: el.props.secondaryColor,
+			}
+			return {
+				...el,
+				props: {
+					...el.props,
+					children: createElement(
+						YouDockedLayout,
+						{ profileTheme },
+						el.props.children as ReactNode,
+					),
+				},
+			}
+		}
+	})
+	if (!docked && withBar != null) {
+		return createElement(YouDockedLayout, null, withBar as ReactNode)
+	}
+	return withBar
 }
 
 // Settings: SettingsNavigator is a native stack whose first screen,
@@ -367,6 +428,10 @@ function ScreenWithTabs({
 		(settings.fullScreenSettings || isPushedSettings)
 	)
 		return content
+
+	// On You, editYouInner docks TabBar inside UnconnectedYouScreen's
+	// ThemeContextProvider so the bar receives the profile's custom theme.
+	if (active === 'profile') return content
 
 	const reserved = BAR_HEIGHT + (insets?.bottom ?? 0)
 	return (

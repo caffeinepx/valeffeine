@@ -25,6 +25,14 @@ export type Storage = {
 	set: (value: Partial<Settings>) => unknown
 }
 
+export type ClientThemesUtilsModule = {
+	GradientPercentage?: { START?: unknown; MID?: unknown; END?: unknown }
+	useGradientValue?: (
+		percentage: unknown,
+		opacityConfig?: unknown,
+	) => string | null | undefined
+}
+
 export const found: {
 	storage?: Storage
 	chatInputActions?: unknown
@@ -32,6 +40,7 @@ export const found: {
 	chatInputRightActions?: unknown
 	chatInputSendButton?: unknown
 	chatInputCharCounter?: unknown
+	clientThemesUtils?: ClientThemesUtilsModule
 	sendButtonPatched?: boolean
 } = {}
 

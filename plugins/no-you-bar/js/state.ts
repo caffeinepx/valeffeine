@@ -45,11 +45,43 @@ export type RootRef = {
 	navigate: (name: string, params?: unknown) => void
 }
 
+export type ClientThemesUtilsModule = {
+	GradientPercentage?: { START?: unknown; MID?: unknown; END?: unknown }
+	useGradientValue?: (
+		percentage: unknown,
+		opacityConfig?: unknown,
+	) => string | null | undefined
+}
+
+export type UserProfileColorsResult = {
+	gradientPrimaryBackground?: unknown
+	gradientSecondaryBackground?: unknown
+	cardBackground?: unknown
+	containerBorderColor?: unknown
+	containerBackground?: unknown
+}
+
+export type UserProfileColorsModule = {
+	useUserProfileColors?: (args: {
+		theme?: unknown
+		primaryColor?: unknown
+		secondaryColor?: unknown
+	}) => UserProfileColorsResult | undefined
+}
+
+export type ProfileTheme = {
+	theme?: unknown
+	primaryColor?: unknown
+	secondaryColor?: unknown
+}
+
 // Filled in by init() / start(), emptied again on cleanup.
 export const found: {
 	root?: () => RootRef | undefined
 	badge?: () => Badge
 	storage?: Storage
+	clientThemesUtils?: ClientThemesUtilsModule
+	userProfileColors?: UserProfileColorsModule
 } = {}
 
 // Discord's modules can finish loading after the bar has already rendered.

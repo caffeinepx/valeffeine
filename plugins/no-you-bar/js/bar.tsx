@@ -19,7 +19,36 @@ import {
 import { switchTab } from './navigation'
 import { found, useFoundModules, useSettings } from './state'
 import type { ReactNode } from 'react'
-import type { Badge, Tab } from './state'
+import type {
+	Badge,
+	ClientThemesUtilsModule,
+	ProfileTheme,
+	Tab,
+	UserProfileColorsModule,
+} from './state'
+
+export const CLIENT_THEMES_UTILS_PATH =
+	'modules/client_themes/native/ClientThemesUtils.tsx'
+export const USER_PROFILE_COLORS_PATH =
+	'modules/user_profile/hooks/native/useUserProfileColors.tsx'
+
+function lookupClientThemesUtils(): ClientThemesUtilsModule | undefined {
+	if (found.clientThemesUtils) return found.clientThemesUtils
+	const [exports] = lookupModuleWithImportedPath(
+		CLIENT_THEMES_UTILS_PATH,
+	) as ClientThemesUtilsModule[]
+	if (exports) found.clientThemesUtils = exports
+	return exports
+}
+
+function lookupUserProfileColors(): UserProfileColorsModule | undefined {
+	if (found.userProfileColors) return found.userProfileColors
+	const [exports] = lookupModuleWithImportedPath(
+		USER_PROFILE_COLORS_PATH,
+	) as UserProfileColorsModule[]
+	if (exports) found.userProfileColors = exports
+	return exports
+}
 
 // Re-export module-discovery helpers used by index.ts.
 export {
@@ -320,14 +349,68 @@ type TabSpec = {
 // memo: the home bar is rendered from Discord's You bar, which re-renders
 // on every presence, activity, and voice update. The bar's own hooks
 // re-render it only when something it actually shows changes.
-export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
+export const TabBar = memo(function TabBar({
+	active,
+	profileTheme,
+}: {
+	active: Tab
+	profileTheme?: ProfileTheme
+}) {
+	useFoundModules()
+	const clientThemes = lookupClientThemesUtils()
+	const profileColorsMod =
+		active === 'profile' ? lookupUserProfileColors() : undefined
+	const hasGradient = typeof clientThemes?.useGradientValue === 'function'
+	const hasProfileColors =
+		typeof profileColorsMod?.useUserProfileColors === 'function'
+
+	return (
+		<TabBarInner
+			key={`${hasGradient ? 1 : 0}${hasProfileColors ? 1 : 0}`}
+			active={active}
+			profileTheme={profileTheme}
+			clientThemes={clientThemes}
+			profileColorsMod={profileColorsMod}
+		/>
+	)
+})
+
+function TabBarInner({
+	active,
+	profileTheme,
+	clientThemes,
+	profileColorsMod,
+}: {
+	active: Tab
+	profileTheme?: ProfileTheme
+	clientThemes?: ClientThemesUtilsModule
+	profileColorsMod?: UserProfileColorsModule
+}) {
+	// Freeze the Discord theme hooks per mounted instance so Rules of Hooks
+	// remain invariant; TabBar's key flips if a lazy module initializes later.
+	const [themesMod] = useState(() => clientThemes)
+	const [profileMod] = useState(() => profileColorsMod)
+
 	const styles = useStyles()
 	const insets = ReactNativeSafeAreaContext?.useSafeAreaInsets?.()
 	const settings = useSettings()
-	useFoundModules()
 	const user = useCurrentUser()
 	const status = useSelfStatus()
 	const reduceMotion = useReducedMotion()
+
+	const gradientEnd =
+		typeof themesMod?.useGradientValue === 'function'
+			? themesMod.useGradientValue(themesMod.GradientPercentage?.END)
+			: undefined
+
+	const profileColors =
+		typeof profileMod?.useUserProfileColors === 'function'
+			? profileMod.useUserProfileColors({
+					theme: profileTheme?.theme,
+					primaryColor: profileTheme?.primaryColor,
+					secondaryColor: profileTheme?.secondaryColor,
+				})
+			: undefined
 
 	const colors = tokenColors()
 	const tint = (tab: Tab) =>
@@ -379,7 +462,22 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 		},
 	]
 
+	const hasCustomProfileColors =
+		active === 'profile' &&
+		profileTheme?.primaryColor != null &&
+		profileTheme?.secondaryColor != null
+
+	const profileBg = hasCustomProfileColors
+		? (opaque(profileColors?.gradientSecondaryBackground) ??
+			opaque(profileColors?.containerBackground))
+		: undefined
+	const profileBorder = hasCustomProfileColors
+		? profileColors?.containerBorderColor
+		: undefined
+
 	const barBackground =
+		profileBg ??
+		opaque(gradientEnd) ??
 		opaque(resolvedBackground(styles.bar)) ??
 		opaque(resolvedBackground(styles.barFallbackFloating)) ??
 		opaque(resolvedBackground(styles.barFallbackLow)) ??
@@ -390,6 +488,9 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 			style={[
 				styles.bar,
 				barBackground ? { backgroundColor: barBackground } : null,
+				typeof profileBorder === 'string' && profileBorder.length > 0
+					? { borderTopColor: profileBorder }
+					: null,
 				{ paddingBottom: insets?.bottom ?? 0 },
 			]}
 		>
@@ -407,7 +508,7 @@ export const TabBar = memo(function TabBar({ active }: { active: Tab }) {
 				))}
 		</View>
 	)
-})
+}
 
 const TAB_PRESS: Record<Tab, () => void> = {
 	home: () => switchTab('home'),

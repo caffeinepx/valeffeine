@@ -1,6 +1,7 @@
 import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finders'
 import { patchSendButton } from './classic'
 import {
+	CLIENT_THEMES_UTILS_PATH,
 	hideScrimGradient,
 	patchChatInputRoot,
 	patchChatList,
@@ -13,7 +14,7 @@ import {
 	foundModulesChanged,
 	setStorage,
 } from './state'
-import type { Storage } from './state'
+import type { ClientThemesUtilsModule, Storage } from './state'
 
 // Verified against the Hermes v98 bundle of Discord 358.15 Stable.
 // Notes are in docs/DEVELOPMENT.md, task 1.
@@ -47,8 +48,13 @@ export default plugin({
 				found.chatInputRightActions = undefined
 				found.chatInputSendButton = undefined
 				found.chatInputCharCounter = undefined
+				found.clientThemesUtils = undefined
 				found.sendButtonPatched = false
 			},
+			getModuleWithImportedPath(CLIENT_THEMES_UTILS_PATH, exports => {
+				found.clientThemesUtils = exports as ClientThemesUtilsModule | undefined
+				foundModulesChanged()
+			}),
 			...CHAT_LIST_PATHS.map(path =>
 				getModuleWithImportedPath(path, exports => {
 					const undo = patchChatList(exports, logger)

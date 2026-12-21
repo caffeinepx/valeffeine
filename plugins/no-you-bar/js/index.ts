@@ -2,10 +2,12 @@ import { getModuleWithImportedPath } from '@valenced/discord/utils/modules/finde
 import { createElement } from 'react'
 import {
 	AVATAR_PATH,
+	CLIENT_THEMES_UTILS_PATH,
 	hasCachedAvatar,
 	hasUncachedIconForPath,
 	ICON_PATHS,
 	TabBar,
+	USER_PROFILE_COLORS_PATH,
 } from './bar'
 import { fadeTabScreens, swapRender, withTabBar } from './screens'
 import SettingsComponent from './settings'
@@ -16,7 +18,13 @@ import {
 	setStorage,
 } from './state'
 import { YOU_HEADER_ICON_PATHS } from './youHeader'
-import type { Badge, RootRef, Storage } from './state'
+import type {
+	Badge,
+	ClientThemesUtilsModule,
+	RootRef,
+	Storage,
+	UserProfileColorsModule,
+} from './state'
 
 // Verified against the Hermes bundle of Discord 358.15 Stable (originally read
 // from 352.6 Alpha). Notes are in docs/DEVELOPMENT.md, task 2.
@@ -62,8 +70,18 @@ export default plugin({
 			() => {
 				found.root = undefined
 				found.badge = undefined
+				found.clientThemesUtils = undefined
+				found.userProfileColors = undefined
 			},
 			...undoScreens,
+			getModuleWithImportedPath(CLIENT_THEMES_UTILS_PATH, exports => {
+				found.clientThemesUtils = exports as ClientThemesUtilsModule | undefined
+				foundModulesChanged()
+			}),
+			getModuleWithImportedPath(USER_PROFILE_COLORS_PATH, exports => {
+				found.userProfileColors = exports as UserProfileColorsModule | undefined
+				foundModulesChanged()
+			}),
 			getModuleWithImportedPath(
 				`${BASE}RootNavigationRef.native.tsx`,
 				exports => {

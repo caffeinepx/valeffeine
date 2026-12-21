@@ -34,7 +34,6 @@ type Style = Record<string, unknown>
 
 export type ClassicOptions = {
 	fallbackBackground?: unknown
-	forceOpaque: boolean
 	surfaces: ThemeSurfaces
 }
 
@@ -654,7 +653,6 @@ function walkTree(
 		const fallbackBg = resolvePillColor(
 			el.props.backgroundColor ?? paint.background,
 			options.surfaces,
-			options.forceOpaque,
 		)
 		return createElement(ExpressiveMiddleGroundRow, {
 			key: el.key ?? 'chatbar-restore-m3-row',
@@ -673,11 +671,7 @@ function walkTree(
 		}
 	}
 
-	const bg = resolvePillColor(
-		paint.background,
-		options.surfaces,
-		options.forceOpaque,
-	)
+	const bg = resolvePillColor(paint.background, options.surfaces)
 
 	if (Array.isArray(children)) {
 		const textChildIdx = children.findIndex(kid =>
@@ -708,11 +702,7 @@ function walkTree(
 				containsMatch(textChild, isActionsElement, 4)
 			) {
 				const styledTextChild = walkTree(textChild, paint, options, true)
-				const sendBg = resolvePillColor(
-					paint.background,
-					options.surfaces,
-					options.forceOpaque,
-				)
+				const sendBg = resolvePillColor(paint.background, options.surfaces)
 				const nextKids = children.map((kid, i) => {
 					if (i === textChildIdx) return styledTextChild
 					if (i === sendSiblingIdx && isValidElement(kid)) {

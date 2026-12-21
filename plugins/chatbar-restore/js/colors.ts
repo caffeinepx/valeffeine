@@ -92,7 +92,14 @@ export function useThemeSurfaces(): ThemeSurfaces {
 export function resolveBarColor(
 	surfaces: ThemeSurfaces,
 	forceOpaque: boolean,
+	gradientEnd?: unknown,
 ): unknown {
+	// Under Discord Nitro client gradient themes (both preset and custom
+	// mobile gradients), ChatInput colors its docked bar with
+	// useGradientValue(GradientPercentage.END) instead of BACKGROUND_BASE_LOWER.
+	if (isVisibleColor(gradientEnd)) {
+		return forceOpaque ? (opaque(gradientEnd) ?? gradientEnd) : gradientEnd
+	}
 	const rawLower = flattenStyle(surfaces.lower)?.backgroundColor
 	if (!forceOpaque) {
 		return rawLower ?? flattenStyle(surfaces.low)?.backgroundColor
@@ -109,15 +116,18 @@ export function resolveBorderColor(surfaces: ThemeSurfaces): unknown {
 	return flattenStyle(surfaces.border)?.borderColor
 }
 
+// Keep the alpha channel on pill / button fills: they sit on top of the
+// already-opaque docked bar, and under Nitro gradient themes Discord uses a
+// translucent MOBILE_CHATINPUT_BACKGROUND_DEFAULT so the pill and round
+// buttons blend naturally over the gradient surface. Only reject fully
+// transparent colors (alpha === 0).
 export function resolvePillColor(
 	detected: unknown,
 	surfaces: ThemeSurfaces,
-	forceOpaque: boolean,
 ): unknown {
-	const fallback =
-		flattenStyle(surfaces.pill)?.backgroundColor ??
-		flattenStyle(surfaces.low)?.backgroundColor
-	const candidate = isVisibleColor(detected) ? detected : fallback
-	if (!forceOpaque) return candidate
-	return opaque(candidate) ?? opaque(fallback) ?? candidate
+	if (isVisibleColor(detected)) return detected
+	const pillBg = flattenStyle(surfaces.pill)?.backgroundColor
+	if (isVisibleColor(pillBg)) return pillBg
+	const lowBg = flattenStyle(surfaces.low)?.backgroundColor
+	return opaque(lowBg) ?? lowBg ?? pillBg
 }

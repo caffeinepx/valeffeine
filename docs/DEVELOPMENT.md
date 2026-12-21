@@ -28,12 +28,17 @@ plugins/<folder>/js/index.ts
 - Do not fork an entire old plugin repo into this tree. Read it, reimplement against the Valenced API, and if a real chunk of code is copied, name the source in `plugins/<folder>/CREDITS.md` and add the author to `contributors` in the manifest. Match their license. This repo is GPL-3.0, so copied code has to be GPL-compatible.
 - A search on 2026-11-02 did not find a Valenced, Revenge, or Vendetta plugin that already does either task as specified. The links below are leads, not ports.
 
-## Task 1. Chatbar Restore (v2.3.1)
+## Task 1. Chatbar Restore (v2.3.2)
 
 **Folder:** `plugins/chatbar-restore`  
 **Id:** `dev.caffeinepx.chatbar-restore`  
 **Name:** Chatbar Restore  
-**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Material You Expressive and Chatbox Avatar compatibility.
+**Description:** Restores the docked 329.13 chat bar (40dp round buttons + pill, no scrim) with Nitro gradient theme, Material You Expressive, and Chatbox Avatar compatibility.
+
+### 2.3.2, 2026-12-20, Discord Nitro client gradient theme support
+
+- **Gradient bar background (`dock.tsx`, `colors.ts`, `index.ts`, `state.ts`):** Discord 358.15 `ChatInput.tsx` colors `styles.container` with `useGradientValue(GradientPercentage.END)` from `modules/client_themes/native/ClientThemesUtils.tsx` whenever a Nitro preset or custom mobile gradient theme is active, and `BACKGROUND_BASE_LOWER` on gradient themes is `#000000`. `DockedChatInputContainer` now calls `useGradientValue(GradientPercentage.END)` (with a fallback reading any non-`BACKGROUND_BASE_LOW` color already present on `kept` styles) and applies it as the docked bar background when active, falling back to `BACKGROUND_BASE_LOWER` on standard Dark/Ash/Onyx/Light and wallpaper themes.
+- **Translucent pill and circle fills (`colors.ts`, `classic.ts`):** Stopped stripping alpha (`opaque()`) from `resolvePillColor`, only rejecting fully transparent (`alpha === 0`) fills. Because the docked bar underneath is already opaque, keeping the alpha channel lets Discord's translucent `MOBILE_CHATINPUT_BACKGROUND_DEFAULT` blend naturally over Nitro gradient bars (matching 329.13).
 
 ### 2.3.1, 2026-12-20, avoid empty Send circle when another plugin returns null (temporary workaround)
 
@@ -197,3 +202,8 @@ Update-loop gotcha that cost an hour: the installed plugin is bound to the repo 
 ### 1.4.3, 2026-12-20, warm You header lazy Metro dependencies on cold start
 
 - **Cold-start You header buttons (`youHeader.tsx`):** Because `YouTopRightHeader` replaces `YouBannerDecorations` before its body runs, Metro never executed the inline lazy requires inside `YouBannerDecorations.tsx` and `CollectiblesShopEntryButton.tsx` (`QuestsIcon`, `ShopIcon`, `NitroWheelIcon`, `useHasNewAdContent`, `QuestUtils.native`, etc.), leaving only `Settings` visible until opening Settings initialized those modules. Added `ensureYouHeaderModulesLoaded()` (using `getModuleDependencies` + `isModuleInitialized` + `__r`) and direct `Design[name]` lookup in `headerIcon()` so Quests, Shop, Nitro, badges, and press handlers appear immediately on the first visit to the You tab after cold start.
+
+### 1.4.4, 2026-12-20, Discord Nitro client gradient themes and You profile custom themes
+
+- **Nitro client gradient themes (`bar.tsx`, `state.ts`, `index.ts`):** Subscribed to `modules/client_themes/native/ClientThemesUtils.tsx` and called `useGradientValue(GradientPercentage.END)` inside `TabBarInner` (keyed by module readiness so Rules of Hooks remain invariant if the module initializes late). Whenever a Nitro preset or custom mobile gradient theme is active, the bottom tab bar renders its softened gradient end color instead of pure black `BACKGROUND_BASE_LOWER`, while still stripping alpha for custom Valenced wallpaper themes.
+- **You tab profile custom theme (`screens.tsx`, `bar.tsx`):** Docked `<TabBar active="profile" profileTheme={...} />` via `YouDockedLayout` directly inside `UnconnectedYouScreen`'s `<ThemeContextProvider theme primaryColor secondaryColor>` (with defensive fallbacks if `UnconnectedYouScreen` or `ThemeContextProvider` isn't present). When the user's profile has custom `primaryColor` and `secondaryColor`, `TabBarInner` resolves `useUserProfileColors({ theme, primaryColor, secondaryColor })` from `modules/user_profile/hooks/native/useUserProfileColors.tsx` and paints the bar with `gradientSecondaryBackground` and `containerBorderColor` (matching 329.13) while inheriting the profile's light/dark theme contrast for icons and labels. Profiles without custom colors fall through cleanly to the active Nitro gradient theme or `BACKGROUND_BASE_LOWER`.
