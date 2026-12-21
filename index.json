@@ -148,7 +148,7 @@
       "description": "Removes Discord's You bar and restores the old bottom tabs: DMs and servers, Notifications, and Profile plus Settings.",
       "author": "Scarlett (https://github.com/caffeinepx \"GitHub\")",
       "channels": {
-        "latest": "1.4.5"
+        "latest": "1.4.6"
       },
       "versions": {
         "1.0.0": {
@@ -311,6 +311,19 @@
           "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.no-you-bar@1.4.5.zip",
           "sha256": "20e019d7cfa13d6dab99388bbbcc4fb6b95c4fa45f3f98988657e9fced9e5763",
           "size": 10057,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        },
+        "1.4.6": {
+          "url": "https://caffeinepx.github.io/valeffeine/pool/dev.caffeinepx.no-you-bar@1.4.6.zip",
+          "sha256": "4153921b1fe4dc6f42bc3add02336e59883456c87396009bb9ccd7f2633c57e0",
+          "size": 10062,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
